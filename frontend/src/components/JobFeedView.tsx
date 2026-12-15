@@ -79,6 +79,25 @@ export const JobFeedView: React.FC<Props> = ({
 
   return (
     <div>
+      <div className="stat-strip">
+        <div className="stat-chip">
+          <strong>{stats.total}</strong>
+          <span>India 2027 Feed</span>
+        </div>
+        <div className="stat-chip">
+          <strong style={{ color: '#6ee7b7' }}>{stats.newToday}</strong>
+          <span>New in 24h</span>
+        </div>
+        <div className="stat-chip">
+          <strong style={{ color: '#93c5fd' }}>{stats.internships}</strong>
+          <span>Internships</span>
+        </div>
+        <div className="stat-chip">
+          <strong style={{ color: '#c4b5fd' }}>{stats.matched}</strong>
+          <span>Best Matches</span>
+        </div>
+      </div>
+
       <div className="filter-bar">
         <div className="filter-pills">
           <button
@@ -184,6 +203,9 @@ export const JobFeedView: React.FC<Props> = ({
               <div className="job-card-top">
                 <div>
                   <div className="job-company-row">
+                    <span className="company-avatar">
+                      {job.company.charAt(0).toUpperCase()}
+                    </span>
                     <span className="company-name">{job.company}</span>
                     <span
                       className={`tag ${

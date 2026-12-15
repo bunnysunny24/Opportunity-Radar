@@ -4,6 +4,7 @@ import {
   BellRing,
   Briefcase,
   Building2,
+  Download,
   ListChecks,
   Radar,
   RefreshCw,
@@ -52,7 +53,25 @@ export default function App() {
   const [notifPerm, setNotifPerm] = useState<NotificationPermission>(
     typeof Notification !== 'undefined' ? Notification.permission : 'default'
   );
+  const [installPrompt, setInstallPrompt] = useState<Event | null>(null);
   const [toasts, setToasts] = useState<Array<{ id: number; title: string; body: string }>>([]);
+
+  useEffect(() => {
+    const handler = (e: Event) => {
+      e.preventDefault();
+      setInstallPrompt(e);
+    };
+    window.addEventListener('beforeinstallprompt', handler);
+    return () => window.removeEventListener('beforeinstallprompt', handler);
+  }, []);
+
+  const handleInstallApp = async () => {
+    const promptEvt = installPrompt as Event & { prompt?: () => Promise<void> };
+    if (promptEvt && promptEvt.prompt) {
+      await promptEvt.prompt();
+      setInstallPrompt(null);
+    }
+  };
 
   const pushToast = useCallback((title: string, body: string) => {
     const id = Date.now() + Math.random();
@@ -211,7 +230,9 @@ export default function App() {
       <header className="topbar">
         <div className="brand-group">
           <div className="brand-title">
-            <Radar size={22} color="#3b82f6" />
+            <span className="brand-logo">
+              <Radar size={18} color="#fff" />
+            </span>
             Opportunity Radar
           </div>
           <span className="live-pill">
@@ -229,30 +250,35 @@ export default function App() {
         <div className="topbar-actions">
           <span className="refresh-meta">
             {refreshStatus?.lastRefreshedAt
-              ? `Last: ${new Date(refreshStatus.lastRefreshedAt).toLocaleTimeString()} · `
+              ? `Last: ${new Date(refreshStatus.lastRefreshedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · `
               : ''}
             Next: {countdownText}
           </span>
+          {installPrompt && (
+            <button className="btn btn-install btn-sm" onClick={handleInstallApp}>
+              <Download size={14} /> Install App
+            </button>
+          )}
           <button
-            className="btn"
+            className="btn btn-sm"
             onClick={requestDesktopNotifications}
-            title="Enable Windows / Browser Desktop Notifications"
+            title="Enable Browser / Mobile Notifications"
           >
-            <BellRing size={15} />
-            {notifPerm === 'granted' ? 'Desktop Alerts On' : 'Enable Desktop Alerts'}
+            <BellRing size={14} />
+            {notifPerm === 'granted' ? 'Alerts On' : 'Enable Alerts'}
           </button>
           <button
-            className="btn btn-primary"
+            className="btn btn-primary btn-sm"
             onClick={handleRefreshNow}
             disabled={refreshing}
           >
-            <RefreshCw size={15} />
+            <RefreshCw size={14} />
             {refreshing ? 'Refreshing...' : 'Refresh Now'}
           </button>
         </div>
       </header>
 
-      <nav className="nav-tabs">
+      <nav className="desktop-nav">
         <button
           className={`nav-tab ${tab === 'jobs' ? 'active' : ''}`}
           onClick={() => setTab('jobs')}
@@ -403,6 +429,47 @@ export default function App() {
           ))}
         </div>
       )}
+
+      <nav className="mobile-bottom-nav" aria-label="Mobile Navigation">
+        <button
+          className={`mobile-nav-item ${tab === 'jobs' ? 'active' : ''}`}
+          onClick={() => setTab('jobs')}
+        >
+          <Briefcase size={19} />
+          <span>Jobs</span>
+        </button>
+        <button
+          className={`mobile-nav-item ${tab === 'applications' ? 'active' : ''}`}
+          onClick={() => setTab('applications')}
+        >
+          <ListChecks size={19} />
+          <span>Applied</span>
+        </button>
+        <button
+          className={`mobile-nav-item ${tab === 'notifications' ? 'active' : ''}`}
+          onClick={() => setTab('notifications')}
+        >
+          <Bell size={19} />
+          <span>Alerts</span>
+          {unreadCount > 0 && (
+            <span className="mobile-nav-badge">{unreadCount > 99 ? '99+' : unreadCount}</span>
+          )}
+        </button>
+        <button
+          className={`mobile-nav-item ${tab === 'companies' ? 'active' : ''}`}
+          onClick={() => setTab('companies')}
+        >
+          <Building2 size={19} />
+          <span>Companies</span>
+        </button>
+        <button
+          className={`mobile-nav-item ${tab === 'settings' ? 'active' : ''}`}
+          onClick={() => setTab('settings')}
+        >
+          <SettingsIcon size={19} />
+          <span>Settings</span>
+        </button>
+      </nav>
     </div>
   );
 }

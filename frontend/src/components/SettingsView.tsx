@@ -280,6 +280,25 @@ export const SettingsView: React.FC<Props> = ({
         {statusMsg && (
           <p style={{ marginTop: 12, fontSize: '0.83rem', color: '#93c5fd' }}>{statusMsg}</p>
         )}
+
+        <div
+          style={{
+            marginTop: 16,
+            padding: 12,
+            borderRadius: 10,
+            background: 'rgba(59, 130, 246, 0.08)',
+            border: '1px solid rgba(59, 130, 246, 0.25)',
+            fontSize: '0.8rem',
+            color: '#cbd5e1',
+          }}
+        >
+          <strong style={{ color: '#93c5fd' }}>Get on Your Phone (24/7 Mobile App)</strong>
+          <ol style={{ margin: '6px 0 0', paddingLeft: 18 }}>
+            <li>Deploy your GitHub repo (`bunnysunny24/Opportunity-Radar`) on Render or Railway for 24/7 scanning.</li>
+            <li>Open the HTTPS URL on Android Chrome / iPhone Safari and tap <strong>Install App</strong> or <strong>Add to Home Screen</strong>.</li>
+            <li>Install the <strong>ntfy</strong> app on your phone and subscribe to your private topic above for instant lock-screen alerts.</li>
+          </ol>
+        </div>
       </div>
     </form>
   );

@@ -118,7 +118,7 @@ export const CompaniesView: React.FC<Props> = ({
         </form>
       )}
 
-      <div className="panel table-wrap">
+      <div className="panel table-wrap desktop-only-table">
         <table>
           <thead>
             <tr>
@@ -167,6 +167,46 @@ export const CompaniesView: React.FC<Props> = ({
             ))}
           </tbody>
         </table>
+      </div>
+
+      <div className="mobile-only-cards">
+        {sources.map((s) => (
+          <div key={s.id} className="job-card">
+            <div className="job-card-top">
+              <div>
+                <div className="job-company-row">
+                  <span className="company-avatar">
+                    {s.companyName.charAt(0).toUpperCase()}
+                  </span>
+                  <span className="company-name">{s.companyName}</span>
+                  <span className="tag">{s.connectorType}</span>
+                  <span className={`tag ${s.lastStatus === 'OK' ? 'tag-intern' : ''}`}>
+                    {s.lastStatus}
+                  </span>
+                </div>
+                <div style={{ fontSize: '0.78rem', color: 'var(--muted)', marginTop: 4 }}>
+                  {s.category} · {s.jobsFoundLastRun} listings checked last run
+                </div>
+                {s.lastError && (
+                  <div style={{ fontSize: '0.75rem', color: '#fca5a5', marginTop: 4 }}>
+                    {s.lastError}
+                  </div>
+                )}
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <input
+                  type="checkbox"
+                  style={{ width: 18, height: 18, accentColor: 'var(--accent)' }}
+                  checked={s.enabled}
+                  onChange={(e) => onToggle(s.id, e.target.checked)}
+                />
+                <button className="btn btn-sm" onClick={() => onDelete(s.id)}>
+                  <Trash2 size={13} />
+                </button>
+              </div>
+            </div>
+          </div>
+        ))}
       </div>
     </div>
   );

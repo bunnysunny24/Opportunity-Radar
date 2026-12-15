@@ -106,7 +106,7 @@ export const ApplicationsView: React.FC<Props> = ({
         </form>
       )}
 
-      <div className="panel table-wrap">
+      <div className="panel table-wrap desktop-only-table">
         <table>
           <thead>
             <tr>
@@ -171,6 +171,52 @@ export const ApplicationsView: React.FC<Props> = ({
             ))}
           </tbody>
         </table>
+      </div>
+
+      <div className="mobile-only-cards">
+        {applications.map((app) => (
+          <div key={app.id} className="job-card">
+            <div className="job-card-top">
+              <div>
+                <div className="job-company-row">
+                  <span className="company-avatar">
+                    {app.company.charAt(0).toUpperCase()}
+                  </span>
+                  <span className="company-name">{app.company}</span>
+                  <span className="tag">{app.location || 'India'}</span>
+                </div>
+                <h3 className="job-title">{app.roleTitle}</h3>
+              </div>
+            </div>
+            {app.lastUpdateNote && (
+              <p className="job-snippet">{app.lastUpdateNote}</p>
+            )}
+            <div className="job-actions">
+              <select
+                className="select"
+                style={{ flex: 1, minWidth: 160 }}
+                value={app.status}
+                onChange={(e) => onUpdateStatus(app.id, e.target.value as ApplicationStatus)}
+              >
+                {STATUSES.map((s) => (
+                  <option key={s} value={s}>
+                    {s.replace('_', ' ')}
+                  </option>
+                ))}
+              </select>
+              <div className="action-group">
+                {app.applyUrl && (
+                  <a href={app.applyUrl} target="_blank" rel="noreferrer" className="btn btn-sm">
+                    <ExternalLink size={13} /> Portal
+                  </a>
+                )}
+                <button className="btn btn-sm" onClick={() => onDelete(app.id)}>
+                  <Trash2 size={13} />
+                </button>
+              </div>
+            </div>
+          </div>
+        ))}
       </div>
     </div>
   );
