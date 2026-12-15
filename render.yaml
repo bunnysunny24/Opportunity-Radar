@@ -9,15 +9,23 @@ services:
     name: opportunity-radar
     runtime: docker
     dockerfilePath: ./Dockerfile
-    plan: starter
+    plan: free
     healthCheckPath: /actuator/health
     envVars:
       - key: PORT
         value: 8080
-      - key: SPRING_DATASOURCE_URL
+      - key: RENDER_DB_HOST
         fromDatabase:
           name: opportunity-radar-db
-          property: jdbcUrl
+          property: host
+      - key: RENDER_DB_PORT
+        fromDatabase:
+          name: opportunity-radar-db
+          property: port
+      - key: RENDER_DB_NAME
+        fromDatabase:
+          name: opportunity-radar-db
+          property: database
       - key: SPRING_DATASOURCE_USERNAME
         fromDatabase:
           name: opportunity-radar-db
