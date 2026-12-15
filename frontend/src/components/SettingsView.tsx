@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
-import { Bell, Mail, RefreshCw, Save } from 'lucide-react';
+import { Bell, Mail, RefreshCw, Save, Smartphone } from 'lucide-react';
 import type { FeedMode, RadarSettings } from '../types';
 
 interface Props {
   settings: RadarSettings;
   onSave: (settings: RadarSettings) => Promise<void>;
   onTestEmail: (email: string) => Promise<{ sent: boolean; recipient: string }>;
+  onTestNtfy: (serverUrl: string, topic: string) => Promise<{ sent: boolean; topic: string }>;
   onSyncGmail: (appPassword?: string) => Promise<{
     emailsScanned: number;
     applicationsUpdated: number;
@@ -18,6 +19,7 @@ export const SettingsView: React.FC<Props> = ({
   settings,
   onSave,
   onTestEmail,
+  onTestNtfy,
   onSyncGmail,
   onTestDesktopPopup,
 }) => {
@@ -43,6 +45,19 @@ export const SettingsView: React.FC<Props> = ({
       res.sent
         ? `Test email sent to ${res.recipient}`
         : 'SMTP not configured yet. Set RADAR_GMAIL_EMAIL and RADAR_GMAIL_APP_PASSWORD in backend environment.'
+    );
+  };
+
+  const handleTestNtfy = async () => {
+    if (!form.ntfyTopic.trim()) {
+      setStatusMsg('Enter a private ntfy topic name first (e.g., bhavashesh-radar-2027).');
+      return;
+    }
+    const res = await onTestNtfy(form.ntfyServerUrl || 'https://ntfy.sh', form.ntfyTopic.trim());
+    setStatusMsg(
+      res.sent
+        ? `Phone push sent to ntfy topic "${res.topic}". Check your phone!`
+        : 'Failed to reach ntfy server. Check Server URL and topic name.'
     );
   };
 
@@ -174,6 +189,34 @@ export const SettingsView: React.FC<Props> = ({
           Daily 8:00 AM consolidated email digest
         </label>
 
+        <label className="checkbox-row">
+          <input
+            type="checkbox"
+            checked={form.ntfyEnabled}
+            onChange={(e) => setForm({ ...form, ntfyEnabled: e.target.checked })}
+          />
+          Phone Lock-Screen Push Alerts via ntfy (Android &amp; iOS, works 24/7)
+        </label>
+
+        <div className="field">
+          <label>ntfy Private Topic Name (install ntfy app on phone &amp; subscribe to this topic)</label>
+          <input
+            className="input"
+            value={form.ntfyTopic || ''}
+            onChange={(e) => setForm({ ...form, ntfyTopic: e.target.value })}
+            placeholder="e.g., bhavashesh-radar-2027"
+          />
+        </div>
+
+        <div className="field">
+          <label>ntfy Server URL</label>
+          <input
+            className="input"
+            value={form.ntfyServerUrl || 'https://ntfy.sh'}
+            onChange={(e) => setForm({ ...form, ntfyServerUrl: e.target.value })}
+          />
+        </div>
+
         <div className="field">
           <label>Alert Email Address</label>
           <input
@@ -219,6 +262,9 @@ export const SettingsView: React.FC<Props> = ({
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
           <button type="submit" className="btn btn-primary" disabled={saving}>
             <Save size={14} /> {saving ? 'Saving...' : 'Save Settings'}
+          </button>
+          <button type="button" className="btn" onClick={handleTestNtfy}>
+            <Smartphone size={14} /> Test Phone Push
           </button>
           <button type="button" className="btn" onClick={handleTestEmail}>
             <Mail size={14} /> Test Email

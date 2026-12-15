@@ -46,6 +46,19 @@ public class SettingsController {
         return Map.of("sent", sent, "recipient", target == null ? "" : target);
     }
 
+    public record TestNtfyRequest(String serverUrl, String topic) {}
+
+    @PostMapping("/test-ntfy")
+    public Map<String, Object> testNtfy(@RequestBody TestNtfyRequest req) {
+        RadarSettings settings = get();
+        String server = (req.serverUrl() != null && !req.serverUrl().isBlank())
+                ? req.serverUrl().trim() : settings.getNtfyServerUrl();
+        String topic = (req.topic() != null && !req.topic().isBlank())
+                ? req.topic().trim() : settings.getNtfyTopic();
+        boolean sent = notificationService.sendTestNtfy(server, topic);
+        return Map.of("sent", sent, "topic", topic == null ? "" : topic);
+    }
+
     public record GmailSyncRequest(String appPassword) {}
 
     @PostMapping("/sync-gmail")

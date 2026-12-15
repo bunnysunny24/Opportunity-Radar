@@ -376,6 +376,7 @@ export default function App() {
               await loadJobs();
             }}
             onTestEmail={(email) => api.testEmail(email)}
+            onTestNtfy={(serverUrl, topic) => api.testNtfy(serverUrl, topic)}
             onSyncGmail={async (pwd) => {
               const res = await api.syncGmail(pwd);
               await loadAll();

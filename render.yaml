@@ -1,0 +1,46 @@
+databases:
+  - name: opportunity-radar-db
+    plan: free
+    databaseName: opportunity_radar
+    user: radar
+
+services:
+  - type: web
+    name: opportunity-radar
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: starter
+    healthCheckPath: /actuator/health
+    envVars:
+      - key: PORT
+        value: 8080
+      - key: SPRING_DATASOURCE_URL
+        fromDatabase:
+          name: opportunity-radar-db
+          property: jdbcUrl
+      - key: SPRING_DATASOURCE_USERNAME
+        fromDatabase:
+          name: opportunity-radar-db
+          property: user
+      - key: SPRING_DATASOURCE_PASSWORD
+        fromDatabase:
+          name: opportunity-radar-db
+          property: password
+      - key: RADAR_REFRESH_INTERVAL_MS
+        value: "1800000"
+      - key: RADAR_NTFY_ENABLED
+        value: "true"
+      - key: RADAR_NTFY_SERVER_URL
+        value: https://ntfy.sh
+      - key: RADAR_NTFY_TOPIC
+        sync: false
+      - key: RADAR_EMAIL_ALERTS_ENABLED
+        value: "true"
+      - key: RADAR_GMAIL_EMAIL
+        sync: false
+      - key: RADAR_GMAIL_APP_PASSWORD
+        sync: false
+      - key: RADAR_ALERT_EMAIL
+        sync: false
+      - key: RADAR_GMAIL_IMAP_ENABLED
+        value: "false"

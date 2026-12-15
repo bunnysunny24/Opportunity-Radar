@@ -38,6 +38,15 @@ public class RadarSettings {
     @Column(nullable = false)
     private boolean dailyDigestEnabled = true;
 
+    @Column(nullable = false, columnDefinition = "boolean default false")
+    private boolean ntfyEnabled = false;
+
+    @Column(length = 300)
+    private String ntfyServerUrl = "https://ntfy.sh";
+
+    @Column(length = 180)
+    private String ntfyTopic = "";
+
     @Column(length = 250)
     private String alertEmail = "";
 
@@ -91,6 +100,15 @@ public class RadarSettings {
 
     public boolean isDailyDigestEnabled() { return dailyDigestEnabled; }
     public void setDailyDigestEnabled(boolean dailyDigestEnabled) { this.dailyDigestEnabled = dailyDigestEnabled; }
+
+    public boolean isNtfyEnabled() { return ntfyEnabled; }
+    public void setNtfyEnabled(boolean ntfyEnabled) { this.ntfyEnabled = ntfyEnabled; }
+
+    public String getNtfyServerUrl() { return ntfyServerUrl; }
+    public void setNtfyServerUrl(String ntfyServerUrl) { this.ntfyServerUrl = ntfyServerUrl; }
+
+    public String getNtfyTopic() { return ntfyTopic; }
+    public void setNtfyTopic(String ntfyTopic) { this.ntfyTopic = ntfyTopic; }
 
     public String getAlertEmail() { return alertEmail; }
     public void setAlertEmail(String alertEmail) { this.alertEmail = alertEmail; }

@@ -137,6 +137,13 @@ export const api = {
     });
   },
 
+  testNtfy(serverUrl: string, topic: string): Promise<{ sent: boolean; topic: string }> {
+    return request('/api/settings/test-ntfy', {
+      method: 'POST',
+      body: JSON.stringify({ serverUrl, topic }),
+    });
+  },
+
   syncGmail(appPassword?: string): Promise<{
     emailsScanned: number;
     applicationsUpdated: number;

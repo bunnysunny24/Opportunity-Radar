@@ -52,3 +52,19 @@ Open `http://localhost:5173` and click **Enable Desktop Alerts** + **Refresh Now
 docker compose up --build
 ```
 Then open `http://localhost:3000`.
+
+## 24/7 Cloud App + Phone Push Notifications (Hands-Free Setup)
+
+### 1. Instant Phone Lock-Screen Alerts (`ntfy`)
+1. Install the free **ntfy** app on Android (Google Play) or iPhone (App Store).
+2. Subscribe to a private topic name (e.g., `bhavashesh-radar-2027-secret`).
+3. Enter that same topic in **Settings → Phone Lock-Screen Push Alerts via ntfy**, enable it, and click **Test Phone Push**.
+   - Every new India Internship / 2027 Passout opening sends an instant lock-screen push with a one-tap **Apply Now** action.
+
+### 2. Deploy 24/7 in One Click (Render or Railway)
+This repository includes a single-container [Dockerfile](Dockerfile) (serving the installable React PWA directly from Spring Boot) plus [render.yaml](render.yaml) and [railway.json](railway.json):
+1. Push this repo to GitHub.
+2. Create a new **Blueprint** on Render (or **Deploy from GitHub Repo** + PostgreSQL on Railway).
+3. Set `RADAR_NTFY_TOPIC`, `RADAR_GMAIL_EMAIL`, `RADAR_GMAIL_APP_PASSWORD`, and `RADAR_ALERT_EMAIL` in the service environment variables.
+4. Open your deployed HTTPS URL on your phone and tap **Install App / Add to Home Screen** — your 30-minute tracker now runs **24/7** even when your laptop is off.
+

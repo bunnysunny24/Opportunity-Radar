@@ -39,6 +39,9 @@ radar:
     alert-email: ${RADAR_ALERT_EMAIL:}
     email-enabled: ${RADAR_EMAIL_ALERTS_ENABLED:false}
     desktop-enabled: true
+    ntfy-enabled: ${RADAR_NTFY_ENABLED:false}
+    ntfy-server-url: ${RADAR_NTFY_SERVER_URL:https://ntfy.sh}
+    ntfy-topic: ${RADAR_NTFY_TOPIC:}
   gmail:
     imap-enabled: ${RADAR_GMAIL_IMAP_ENABLED:false}
     email: ${RADAR_GMAIL_EMAIL:}

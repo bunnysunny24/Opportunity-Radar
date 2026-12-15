@@ -13,6 +13,7 @@ import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.RestClient;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.io.IOException;
@@ -31,20 +32,32 @@ public class NotificationService {
     private final JobOpportunityRepository jobRepo;
     private final RadarSettingsRepository settingsRepo;
     private final JavaMailSender mailSender;
+    private final RestClient restClient;
     private final List<SseEmitter> emitters = new CopyOnWriteArrayList<>();
 
     @Value("${spring.mail.username:}")
     private String mailUsername;
 
+    @Value("${radar.notifications.ntfy-enabled:false}")
+    private boolean envNtfyEnabled;
+
+    @Value("${radar.notifications.ntfy-server-url:https://ntfy.sh}")
+    private String envNtfyServerUrl;
+
+    @Value("${radar.notifications.ntfy-topic:}")
+    private String envNtfyTopic;
+
     public NotificationService(
             NotificationEventRepository notificationRepo,
             JobOpportunityRepository jobRepo,
             RadarSettingsRepository settingsRepo,
-            ObjectProvider<JavaMailSender> mailSenderProvider) {
+            ObjectProvider<JavaMailSender> mailSenderProvider,
+            RestClient restClient) {
         this.notificationRepo = notificationRepo;
         this.jobRepo = jobRepo;
         this.settingsRepo = settingsRepo;
         this.mailSender = mailSenderProvider.getIfAvailable();
+        this.restClient = restClient;
     }
 
     public SseEmitter subscribe() {
@@ -90,6 +103,16 @@ public class NotificationService {
             event.setEmailSent(sent);
         }
 
+        if (isNtfyActive(settings) && job.isRelevantForUser()) {
+            sendNtfyPush(
+                    "New " + job.getJobType().name().replace('_', ' ') + ": " + job.getCompany(),
+                    job.getTitle() + " · " + job.getLocation() + " (" + job.getSourceName() + ")",
+                    job.getApplyUrl(),
+                    "high",
+                    settings
+            );
+        }
+
         NotificationEvent saved = notificationRepo.save(event);
         broadcastEvent("new_job", saved);
     }
@@ -112,6 +135,16 @@ public class NotificationService {
                             + "<p>" + escapeHtml(summary) + "</p>"
             );
             event.setEmailSent(sent);
+        }
+
+        if (isNtfyActive(settings)) {
+            sendNtfyPush(
+                    "App Update: " + app.getCompany() + " (" + app.getStatus() + ")",
+                    app.getRoleTitle() + " · " + summary,
+                    app.getApplyUrl(),
+                    "default",
+                    settings
+            );
         }
 
         NotificationEvent saved = notificationRepo.save(event);
@@ -166,6 +199,64 @@ public class NotificationService {
                 "[Opportunity Radar] Test Alert — Email Notifications Ready",
                 "<h2>Opportunity Radar is connected!</h2><p>You will receive real-time alerts here whenever a new matching internship or graduate opening is discovered.</p>"
         );
+    }
+
+    public boolean sendTestNtfy(String serverUrl, String topic) {
+        RadarSettings temp = new RadarSettings();
+        temp.setNtfyEnabled(true);
+        temp.setNtfyServerUrl(serverUrl);
+        temp.setNtfyTopic(topic);
+        return sendNtfyPush(
+                "Opportunity Radar Phone Alerts Active",
+                "You will get instant lock-screen alerts for India Internships & 2027 Passout openings.",
+                null,
+                "high",
+                temp
+        );
+    }
+
+    private boolean isNtfyActive(RadarSettings settings) {
+        boolean enabled = settings.isNtfyEnabled() || envNtfyEnabled;
+        String topic = resolveNtfyTopic(settings);
+        return enabled && topic != null && !topic.isBlank();
+    }
+
+    private String resolveNtfyTopic(RadarSettings settings) {
+        if (settings.getNtfyTopic() != null && !settings.getNtfyTopic().isBlank()) {
+            return settings.getNtfyTopic().trim();
+        }
+        return envNtfyTopic == null ? "" : envNtfyTopic.trim();
+    }
+
+    private String resolveNtfyServer(RadarSettings settings) {
+        String base = (settings.getNtfyServerUrl() != null && !settings.getNtfyServerUrl().isBlank())
+                ? settings.getNtfyServerUrl().trim()
+                : envNtfyServerUrl;
+        if (base == null || base.isBlank()) base = "https://ntfy.sh";
+        return base.replaceAll("/+$", "");
+    }
+
+    private boolean sendNtfyPush(String title, String body, String applyUrl, String priority, RadarSettings settings) {
+        String topic = resolveNtfyTopic(settings);
+        if (topic.isBlank()) return false;
+        String url = resolveNtfyServer(settings) + "/" + topic;
+        try {
+            var spec = restClient.post()
+                    .uri(url)
+                    .header("Title", title)
+                    .header("Priority", priority == null ? "default" : priority)
+                    .header("Tags", "briefcase,bell");
+            if (applyUrl != null && !applyUrl.isBlank()) {
+                spec = spec
+                        .header("Click", applyUrl)
+                        .header("Actions", "view, Apply Now, " + applyUrl);
+            }
+            spec.body(body).retrieve().toBodilessEntity();
+            return true;
+        } catch (Exception ex) {
+            log.warn("Failed to send ntfy phone push to {}: {}", url, ex.getMessage());
+            return false;
+        }
     }
 
     private boolean sendJobAlertEmail(JobOpportunity job, RadarSettings settings) {

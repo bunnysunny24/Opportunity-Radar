@@ -2,8 +2,18 @@
   "name": "Opportunity Radar",
   "short_name": "OppRadar",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
+  "orientation": "portrait",
   "background_color": "#0b1120",
   "theme_color": "#2563eb",
-  "description": "Personal real-time internship and job discovery command center"
+  "description": "24/7 personal India internship and 2027 passout job discovery command center",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
 }

@@ -114,6 +114,9 @@ export interface RadarSettings {
   emailAlertsEnabled: boolean;
   desktopPushEnabled: boolean;
   dailyDigestEnabled: boolean;
+  ntfyEnabled: boolean;
+  ntfyServerUrl: string;
+  ntfyTopic: string;
   alertEmail: string;
   gmailImapEnabled: boolean;
   gmailEmail: string;
