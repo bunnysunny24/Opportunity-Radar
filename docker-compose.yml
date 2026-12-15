@@ -1,0 +1,42 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: opportunity_radar
+      POSTGRES_USER: ${SPRING_DATASOURCE_USERNAME:-radar}
+      POSTGRES_PASSWORD: ${SPRING_DATASOURCE_PASSWORD:-radar}
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U radar -d opportunity_radar"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build: ./backend
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/opportunity_radar
+      SPRING_DATASOURCE_USERNAME: ${SPRING_DATASOURCE_USERNAME:-radar}
+      SPRING_DATASOURCE_PASSWORD: ${SPRING_DATASOURCE_PASSWORD:-radar}
+      RADAR_GMAIL_EMAIL: ${RADAR_GMAIL_EMAIL:-}
+      RADAR_GMAIL_APP_PASSWORD: ${RADAR_GMAIL_APP_PASSWORD:-}
+      RADAR_ALERT_EMAIL: ${RADAR_ALERT_EMAIL:-}
+      RADAR_GMAIL_IMAP_ENABLED: ${RADAR_GMAIL_IMAP_ENABLED:-false}
+      RADAR_EMAIL_ALERTS_ENABLED: ${RADAR_EMAIL_ALERTS_ENABLED:-false}
+      RADAR_REFRESH_INTERVAL_MS: ${RADAR_REFRESH_INTERVAL_MS:-1800000}
+    ports:
+      - "8080:8080"
+
+  frontend:
+    build: ./frontend
+    depends_on:
+      - backend
+    ports:
+      - "3000:80"
+
+volumes:
+  pg_data:

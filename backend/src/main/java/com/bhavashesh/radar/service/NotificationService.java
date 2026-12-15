@@ -1,0 +1,227 @@
+package com.bhavashesh.radar.service;
+
+import com.bhavashesh.radar.model.*;
+import com.bhavashesh.radar.repository.JobOpportunityRepository;
+import com.bhavashesh.radar.repository.NotificationEventRepository;
+import com.bhavashesh.radar.repository.RadarSettingsRepository;
+import jakarta.mail.internet.MimeMessage;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.mail.javamail.MimeMessageHelper;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Service;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+
+import java.io.IOException;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
+
+@Service
+public class NotificationService {
+
+    private static final Logger log = LoggerFactory.getLogger(NotificationService.class);
+
+    private final NotificationEventRepository notificationRepo;
+    private final JobOpportunityRepository jobRepo;
+    private final RadarSettingsRepository settingsRepo;
+    private final JavaMailSender mailSender;
+    private final List<SseEmitter> emitters = new CopyOnWriteArrayList<>();
+
+    @Value("${spring.mail.username:}")
+    private String mailUsername;
+
+    public NotificationService(
+            NotificationEventRepository notificationRepo,
+            JobOpportunityRepository jobRepo,
+            RadarSettingsRepository settingsRepo,
+            ObjectProvider<JavaMailSender> mailSenderProvider) {
+        this.notificationRepo = notificationRepo;
+        this.jobRepo = jobRepo;
+        this.settingsRepo = settingsRepo;
+        this.mailSender = mailSenderProvider.getIfAvailable();
+    }
+
+    public SseEmitter subscribe() {
+        SseEmitter emitter = new SseEmitter(0L);
+        emitters.add(emitter);
+        emitter.onCompletion(() -> emitters.remove(emitter));
+        emitter.onTimeout(() -> emitters.remove(emitter));
+        emitter.onError(e -> emitters.remove(emitter));
+        try {
+            emitter.send(SseEmitter.event().name("connected").data(Map.of("status", "connected", "at", Instant.now().toString())));
+        } catch (IOException e) {
+            emitters.remove(emitter);
+        }
+        return emitter;
+    }
+
+    public void broadcastEvent(String eventName, Object payload) {
+        for (SseEmitter emitter : emitters) {
+            try {
+                emitter.send(SseEmitter.event().name(eventName).data(payload));
+            } catch (Exception e) {
+                emitters.remove(emitter);
+            }
+        }
+    }
+
+    public void notifyNewJob(JobOpportunity job, RadarSettings settings) {
+        String title = job.getCompany() + " — " + job.getTitle();
+        String message = String.format("%s · %s · %s · Match %d%% (%s)",
+                job.getJobType(), job.getLocation(), job.getSourceName(), job.getMatchScore(), job.getMatchReasons());
+
+        NotificationEvent event = new NotificationEvent();
+        event.setType(NotificationType.NEW_JOB);
+        event.setTitle(title);
+        event.setMessage(message);
+        event.setCompany(job.getCompany());
+        event.setJobId(job.getId());
+        event.setApplyUrl(job.getApplyUrl());
+        event.setChannel(settings.isDesktopPushEnabled() ? "WEB_PUSH" : "IN_APP");
+
+        if (settings.isEmailAlertsEnabled() && job.isRelevantForUser()) {
+            boolean sent = sendJobAlertEmail(job, settings);
+            event.setEmailSent(sent);
+        }
+
+        NotificationEvent saved = notificationRepo.save(event);
+        broadcastEvent("new_job", saved);
+    }
+
+    public void notifyApplicationUpdate(TrackedApplication app, String summary, RadarSettings settings) {
+        NotificationEvent event = new NotificationEvent();
+        event.setType(NotificationType.APPLICATION_UPDATE);
+        event.setTitle("Application Update: " + app.getCompany() + " — " + app.getRoleTitle());
+        event.setMessage("Status: " + app.getStatus() + " · " + summary);
+        event.setCompany(app.getCompany());
+        event.setApplyUrl(app.getApplyUrl());
+        event.setChannel("IN_APP");
+
+        if (settings.isEmailAlertsEnabled()) {
+            boolean sent = sendSimpleEmail(
+                    resolveAlertEmail(settings),
+                    "[Opportunity Radar] Application Update: " + app.getCompany(),
+                    "<h3>" + escapeHtml(app.getCompany()) + " — " + escapeHtml(app.getRoleTitle()) + "</h3>"
+                            + "<p><strong>Status:</strong> " + app.getStatus() + "</p>"
+                            + "<p>" + escapeHtml(summary) + "</p>"
+            );
+            event.setEmailSent(sent);
+        }
+
+        NotificationEvent saved = notificationRepo.save(event);
+        broadcastEvent("application_update", saved);
+    }
+
+    @Scheduled(cron = "${radar.scheduler.digest-cron:0 0 8 * * *}")
+    public void sendDailyDigest() {
+        RadarSettings settings = settingsRepo.findById(1L).orElse(null);
+        if (settings == null || !settings.isDailyDigestEnabled()) {
+            return;
+        }
+        Instant since = Instant.now().minus(24, ChronoUnit.HOURS);
+        List<JobOpportunity> recent = jobRepo.findByDiscoveredAtAfterOrderByDiscoveredAtDesc(since)
+                .stream()
+                .filter(JobOpportunity::isRelevantForUser)
+                .limit(25)
+                .toList();
+
+        if (recent.isEmpty()) {
+            return;
+        }
+
+        StringBuilder html = new StringBuilder("<h2>Opportunity Radar — Daily Digest</h2>");
+        html.append("<p>").append(recent.size()).append(" matching opportunities discovered in the last 24 hours:</p><ul>");
+        for (JobOpportunity job : recent) {
+            html.append("<li><strong>").append(escapeHtml(job.getCompany())).append("</strong> — ")
+                    .append(escapeHtml(job.getTitle())).append(" (").append(job.getJobType()).append(", ")
+                    .append(escapeHtml(job.getLocation())).append(") · <a href=\"")
+                    .append(escapeHtml(job.getApplyUrl())).append("\">Apply directly</a></li>");
+        }
+        html.append("</ul>");
+
+        boolean sent = sendSimpleEmail(
+                resolveAlertEmail(settings),
+                "[Opportunity Radar] Daily Digest: " + recent.size() + " new opportunities",
+                html.toString()
+        );
+
+        NotificationEvent digestEvent = new NotificationEvent();
+        digestEvent.setType(NotificationType.DIGEST);
+        digestEvent.setTitle("Daily Digest: " + recent.size() + " matching jobs in last 24h");
+        digestEvent.setMessage(sent ? "Consolidated digest emailed." : "Consolidated digest logged in-app (SMTP not configured).");
+        digestEvent.setChannel("EMAIL");
+        digestEvent.setEmailSent(sent);
+        notificationRepo.save(digestEvent);
+    }
+
+    public boolean sendTestEmail(String targetEmail) {
+        return sendSimpleEmail(
+                targetEmail,
+                "[Opportunity Radar] Test Alert — Email Notifications Ready",
+                "<h2>Opportunity Radar is connected!</h2><p>You will receive real-time alerts here whenever a new matching internship or graduate opening is discovered.</p>"
+        );
+    }
+
+    private boolean sendJobAlertEmail(JobOpportunity job, RadarSettings settings) {
+        String recipient = resolveAlertEmail(settings);
+        if (recipient == null || recipient.isBlank()) {
+            return false;
+        }
+        String subject = String.format("[New %s] %s — %s (%s)",
+                job.getJobType(), job.getCompany(), job.getTitle(), job.getLocation());
+        String html = "<div style=\"font-family:Segoe UI,Arial,sans-serif;max-width:600px\">"
+                + "<h2 style=\"margin-bottom:4px\">" + escapeHtml(job.getCompany()) + " — " + escapeHtml(job.getTitle()) + "</h2>"
+                + "<p style=\"color:#475569;margin-top:0\">" + job.getJobType() + " · " + escapeHtml(job.getLocation())
+                + " · Source: " + escapeHtml(job.getSourceName()) + "</p>"
+                + "<p><strong>Eligibility:</strong> " + escapeHtml(nonNull(job.getEligibility())) + "<br>"
+                + "<strong>Match (" + job.getMatchScore() + "%):</strong> " + escapeHtml(nonNull(job.getMatchReasons())) + "</p>"
+                + (job.getDescriptionSnippet() != null ? "<p>" + escapeHtml(job.getDescriptionSnippet()) + "</p>" : "")
+                + "<p><a href=\"" + escapeHtml(job.getApplyUrl()) + "\" style=\"display:inline-block;padding:10px 18px;background:#2563eb;color:#fff;text-decoration:none;border-radius:6px\">Apply Directly</a></p>"
+                + "</div>";
+        return sendSimpleEmail(recipient, subject, html);
+    }
+
+    private boolean sendSimpleEmail(String to, String subject, String htmlBody) {
+        if (mailSender == null || mailUsername == null || mailUsername.isBlank() || to == null || to.isBlank()) {
+            return false;
+        }
+        try {
+            MimeMessage msg = mailSender.createMimeMessage();
+            MimeMessageHelper helper = new MimeMessageHelper(msg, true, "UTF-8");
+            helper.setFrom(mailUsername);
+            helper.setTo(to);
+            helper.setSubject(subject);
+            helper.setText(htmlBody, true);
+            mailSender.send(msg);
+            return true;
+        } catch (Exception ex) {
+            log.warn("Failed to send email alert to {}: {}", to, ex.getMessage());
+            return false;
+        }
+    }
+
+    private String resolveAlertEmail(RadarSettings settings) {
+        if (settings.getAlertEmail() != null && !settings.getAlertEmail().isBlank()) {
+            return settings.getAlertEmail().trim();
+        }
+        if (settings.getGmailEmail() != null && !settings.getGmailEmail().isBlank()) {
+            return settings.getGmailEmail().trim();
+        }
+        return mailUsername;
+    }
+
+    private String nonNull(String s) {
+        return s == null ? "" : s;
+    }
+
+    private String escapeHtml(String s) {
+        if (s == null) return "";
+        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;");
+    }
+}

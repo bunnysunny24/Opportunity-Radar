@@ -1,0 +1,49 @@
+server:
+  port: ${PORT:8080}
+
+spring:
+  application:
+    name: opportunity-radar
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:h2:file:./data/radar;MODE=PostgreSQL;DB_CLOSE_DELAY=-1;AUTO_SERVER=TRUE}
+    username: ${SPRING_DATASOURCE_USERNAME:sa}
+    password: ${SPRING_DATASOURCE_PASSWORD:}
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: false
+  h2:
+    console:
+      enabled: true
+      path: /h2-console
+  mail:
+    host: ${SPRING_MAIL_HOST:smtp.gmail.com}
+    port: ${SPRING_MAIL_PORT:587}
+    username: ${RADAR_GMAIL_EMAIL:}
+    password: ${RADAR_GMAIL_APP_PASSWORD:}
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
+
+radar:
+  scheduler:
+    interval-ms: ${RADAR_REFRESH_INTERVAL_MS:1800000}
+    digest-cron: ${RADAR_DIGEST_CRON:0 0 8 * * *}
+  notifications:
+    alert-email: ${RADAR_ALERT_EMAIL:}
+    email-enabled: ${RADAR_EMAIL_ALERTS_ENABLED:false}
+    desktop-enabled: true
+  gmail:
+    imap-enabled: ${RADAR_GMAIL_IMAP_ENABLED:false}
+    email: ${RADAR_GMAIL_EMAIL:}
+    app-password: ${RADAR_GMAIL_APP_PASSWORD:}
+    imap-host: imap.gmail.com
+    imap-port: 993
+  cors:
+    allowed-origins: ${RADAR_CORS_ORIGINS:http://localhost:5173,http://localhost:3000,http://127.0.0.1:5173}

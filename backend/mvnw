@@ -1,0 +1,11 @@
+#!/usr/bin/env sh
+set -eu
+DIR="$(cd "$(dirname "$0")" && pwd)"
+if [ -f "$DIR/.mvn/wrapper/maven-wrapper.jar" ]; then
+  exec java -jar "$DIR/.mvn/wrapper/maven-wrapper.jar" "$@"
+elif command -v mvn >/dev/null 2>&1; then
+  exec mvn "$@"
+else
+  echo "Maven not found on PATH and wrapper jar is missing." >&2
+  exit 1
+fi

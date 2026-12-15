@@ -1,0 +1,100 @@
+package com.bhavashesh.radar.model;
+
+import jakarta.persistence.*;
+import java.time.Instant;
+
+@Entity
+@Table(name = "radar_settings")
+public class RadarSettings {
+
+    @Id
+    private Long id = 1L;
+
+    @Column(nullable = false)
+    private Integer targetGraduationYear = 2027;
+
+    @Column(nullable = false)
+    private Integer refreshIntervalMinutes = 30;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 32)
+    private FeedMode feedMode = FeedMode.ALL_NEWEST_FIRST;
+
+    @Column(nullable = false)
+    private boolean includeAllTechRoles = true;
+
+    @Column(nullable = false)
+    private boolean emailAlertsEnabled = true;
+
+    @Column(nullable = false)
+    private boolean desktopPushEnabled = true;
+
+    @Column(nullable = false)
+    private boolean dailyDigestEnabled = true;
+
+    @Column(length = 250)
+    private String alertEmail = "";
+
+    @Column(nullable = false)
+    private boolean gmailImapEnabled = false;
+
+    @Column(length = 250)
+    private String gmailEmail = "";
+
+    @Column(length = 500)
+    private String preferredLocations = "India,Bengaluru,Hyderabad,Chennai,Pune,Remote,Worldwide";
+
+    @Column(length = 800)
+    private String preferredRoles = "SDE,Software Engineer,Backend,Java,Spring Boot,AI,ML,Data,Platform,Intern,New Grad,Graduate,Apprentice,Analyst";
+
+    @Column(nullable = false)
+    private Instant updatedAt = Instant.now();
+
+    @PreUpdate
+    @PrePersist
+    public void touch() {
+        this.updatedAt = Instant.now();
+    }
+
+    public Long getId() { return id; }
+    public void setId(Long id) { this.id = id; }
+
+    public Integer getTargetGraduationYear() { return targetGraduationYear; }
+    public void setTargetGraduationYear(Integer targetGraduationYear) { this.targetGraduationYear = targetGraduationYear; }
+
+    public Integer getRefreshIntervalMinutes() { return refreshIntervalMinutes; }
+    public void setRefreshIntervalMinutes(Integer refreshIntervalMinutes) { this.refreshIntervalMinutes = refreshIntervalMinutes; }
+
+    public FeedMode getFeedMode() { return feedMode; }
+    public void setFeedMode(FeedMode feedMode) { this.feedMode = feedMode; }
+
+    public boolean isIncludeAllTechRoles() { return includeAllTechRoles; }
+    public void setIncludeAllTechRoles(boolean includeAllTechRoles) { this.includeAllTechRoles = includeAllTechRoles; }
+
+    public boolean isEmailAlertsEnabled() { return emailAlertsEnabled; }
+    public void setEmailAlertsEnabled(boolean emailAlertsEnabled) { this.emailAlertsEnabled = emailAlertsEnabled; }
+
+    public boolean isDesktopPushEnabled() { return desktopPushEnabled; }
+    public void setDesktopPushEnabled(boolean desktopPushEnabled) { this.desktopPushEnabled = desktopPushEnabled; }
+
+    public boolean isDailyDigestEnabled() { return dailyDigestEnabled; }
+    public void setDailyDigestEnabled(boolean dailyDigestEnabled) { this.dailyDigestEnabled = dailyDigestEnabled; }
+
+    public String getAlertEmail() { return alertEmail; }
+    public void setAlertEmail(String alertEmail) { this.alertEmail = alertEmail; }
+
+    public boolean isGmailImapEnabled() { return gmailImapEnabled; }
+    public void setGmailImapEnabled(boolean gmailImapEnabled) { this.gmailImapEnabled = gmailImapEnabled; }
+
+    public String getGmailEmail() { return gmailEmail; }
+    public void setGmailEmail(String gmailEmail) { this.gmailEmail = gmailEmail; }
+
+    public String getPreferredLocations() { return preferredLocations; }
+    public void setPreferredLocations(String preferredLocations) { this.preferredLocations = preferredLocations; }
+
+    public String getPreferredRoles() { return preferredRoles; }
+    public void setPreferredRoles(String preferredRoles) { this.preferredRoles = preferredRoles; }
+
+    public Instant getUpdatedAt() { return updatedAt; }
+    public void setUpdatedAt(Instant updatedAt) { this.updatedAt = updatedAt; }
+}
