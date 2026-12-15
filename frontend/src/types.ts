@@ -109,6 +109,8 @@ export interface RadarSettings {
   refreshIntervalMinutes: number;
   feedMode: FeedMode;
   includeAllTechRoles: boolean;
+  indiaOnly: boolean;
+  internAnd2027Only: boolean;
   emailAlertsEnabled: boolean;
   desktopPushEnabled: boolean;
   dailyDigestEnabled: boolean;

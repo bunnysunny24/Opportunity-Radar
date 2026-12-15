@@ -11,6 +11,7 @@ import org.springframework.web.client.RestClient;
 import java.net.URI;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -33,11 +34,32 @@ public class WorkdayConnector implements JobSourceConnector {
     @Override
     public List<DiscoveredJob> fetchJobs(MonitoredSource source) throws Exception {
         String endpointUrl = source.getEndpointUrl().trim();
+        URI uri = URI.create(endpointUrl);
+        String origin = uri.getScheme() + "://" + uri.getHost();
+        String siteBase = origin;
+        String[] parts = uri.getPath().split("/");
+        if (parts.length >= 5 && "wday".equals(parts[1]) && "cxs".equals(parts[2])) {
+            siteBase = origin + "/" + parts[4];
+        }
+
+        Map<String, DiscoveredJob> byPath = new LinkedHashMap<>();
+        for (String queryText : List.of("intern", "india")) {
+            fetchQuery(endpointUrl, siteBase, source, queryText, byPath);
+        }
+        return new ArrayList<>(byPath.values());
+    }
+
+    private void fetchQuery(
+            String endpointUrl,
+            String siteBase,
+            MonitoredSource source,
+            String searchText,
+            Map<String, DiscoveredJob> out) throws Exception {
         Map<String, Object> payload = Map.of(
                 "appliedFacets", Map.of(),
                 "limit", 20,
                 "offset", 0,
-                "searchText", ""
+                "searchText", searchText
         );
 
         String raw = restClient.post()
@@ -48,38 +70,23 @@ public class WorkdayConnector implements JobSourceConnector {
                 .retrieve()
                 .body(String.class);
 
-        if (raw == null || raw.isBlank()) {
-            return List.of();
-        }
+        if (raw == null || raw.isBlank()) return;
 
         JsonNode root = objectMapper.readTree(raw);
         JsonNode postings = root.path("jobPostings");
-        if (!postings.isArray()) {
-            return List.of();
-        }
+        if (!postings.isArray()) return;
 
-        URI uri = URI.create(endpointUrl);
-        String origin = uri.getScheme() + "://" + uri.getHost();
-        // Extract site path from /wday/cxs/{tenant}/{site}/jobs -> /{site}
-        String siteBase = origin;
-        String[] parts = uri.getPath().split("/");
-        if (parts.length >= 5 && "wday".equals(parts[1]) && "cxs".equals(parts[2])) {
-            siteBase = origin + "/" + parts[4];
-        }
-
-        List<DiscoveredJob> results = new ArrayList<>();
         for (JsonNode post : postings) {
             String title = post.path("title").asText("").trim();
             String externalPath = post.path("externalPath").asText("").trim();
-            if (title.isEmpty() || externalPath.isEmpty()) {
-                continue;
-            }
+            if (title.isEmpty() || externalPath.isEmpty()) continue;
+
             String applyUrl = externalPath.startsWith("http") ? externalPath : siteBase + externalPath;
             String location = post.path("locationsText").asText("Unspecified").trim();
             String postedOn = post.path("postedOn").asText("").trim();
             String snippet = postedOn.isEmpty() ? "Workday Career Portal listing" : "Posted: " + postedOn;
 
-            results.add(new DiscoveredJob(
+            out.putIfAbsent(externalPath, new DiscoveredJob(
                     externalPath,
                     source.getCompanyName(),
                     title,
@@ -95,6 +102,5 @@ public class WorkdayConnector implements JobSourceConnector {
                     null
             ));
         }
-        return results;
     }
 }

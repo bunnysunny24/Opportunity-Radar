@@ -36,6 +36,7 @@ class JobMatchingServiceTest {
         assertTrue(opp.isRelevantForUser());
         assertTrue(opp.getMatchScore() >= 70);
         assertTrue(opp.getSkills().contains("Java"));
+        assertTrue(service.passesScopeFilter(opp, settings));
     }
 
     @Test
@@ -50,5 +51,36 @@ class JobMatchingServiceTest {
         JobOpportunity opp = service.toOpportunity(senior, settings);
         assertEquals(JobType.FULL_TIME, opp.getJobType());
         assertFalse(opp.isRelevantForUser());
+        assertFalse(service.passesScopeFilter(opp, settings));
+    }
+
+    @Test
+    void enforcesIndiaOnlyAndInternOr2027Scope() {
+        RadarSettings settings = new RadarSettings();
+        assertTrue(service.isIndiaLocation("Bengaluru, India"));
+        assertTrue(service.isIndiaLocation("Hyderabad"));
+        assertFalse(service.isIndiaLocation("Indianapolis, Indiana, US"));
+        assertFalse(service.isIndiaLocation("San Francisco, CA"));
+
+        JobOpportunity usIntern = service.toOpportunity(new DiscoveredJob(
+                "3", "Stripe", "Software Engineer Intern", "San Francisco, US",
+                null, null, null, "Summer 2027 internship",
+                SourceType.GREENHOUSE, "Stripe", "https://boards.greenhouse.io/stripe/3",
+                Instant.now(), null), settings);
+        assertFalse(service.passesScopeFilter(usIntern, settings));
+
+        JobOpportunity indiaSenior = service.toOpportunity(new DiscoveredJob(
+                "4", "Stripe", "Senior Backend Engineer", "Bengaluru, India",
+                null, null, null, "5+ years experience",
+                SourceType.GREENHOUSE, "Stripe", "https://boards.greenhouse.io/stripe/4",
+                Instant.now(), null), settings);
+        assertFalse(service.passesScopeFilter(indiaSenior, settings));
+
+        JobOpportunity india2027 = service.toOpportunity(new DiscoveredJob(
+                "5", "Target", "Apprentice - Technology (2027 Batch)", "Bengaluru, India",
+                null, null, null, "Open for 2027 passouts",
+                SourceType.WORKDAY, "Target", "https://target.wd5.myworkdayjobs.com/5",
+                Instant.now(), null), settings);
+        assertTrue(service.passesScopeFilter(india2027, settings));
     }
 }

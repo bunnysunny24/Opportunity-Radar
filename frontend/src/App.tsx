@@ -218,6 +218,12 @@ export default function App() {
             <span className="pulse-dot" />
             Live · {settings?.refreshIntervalMinutes ?? 30}m cycle
           </span>
+          {settings && (settings.indiaOnly || settings.internAnd2027Only) && (
+            <span className="tag tag-intern">
+              {settings.indiaOnly ? 'India Only' : 'Global'} ·{' '}
+              {settings.internAnd2027Only ? 'Interns & 2027 Passouts' : 'All Levels'}
+            </span>
+          )}
         </div>
 
         <div className="topbar-actions">

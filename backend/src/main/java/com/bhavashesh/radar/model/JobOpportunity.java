@@ -27,14 +27,14 @@ public class JobOpportunity {
     @Column(length = 512)
     private String companyLogoUrl;
 
-    @Column(nullable = false, length = 300)
+    @Column(nullable = false, length = 600)
     private String title;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 32)
     private JobType jobType = JobType.FULL_TIME;
 
-    @Column(length = 250)
+    @Column(length = 1000)
     private String location;
 
     @Enumerated(EnumType.STRING)

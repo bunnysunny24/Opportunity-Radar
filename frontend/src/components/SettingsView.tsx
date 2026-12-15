@@ -119,6 +119,24 @@ export const SettingsView: React.FC<Props> = ({
         <label className="checkbox-row">
           <input
             type="checkbox"
+            checked={form.indiaOnly}
+            onChange={(e) => setForm({ ...form, indiaOnly: e.target.checked })}
+          />
+          Only India locations (Bengaluru, Hyderabad, Chennai, Pune, Remote - India)
+        </label>
+
+        <label className="checkbox-row">
+          <input
+            type="checkbox"
+            checked={form.internAnd2027Only}
+            onChange={(e) => setForm({ ...form, internAnd2027Only: e.target.checked })}
+          />
+          Only Internships, Apprenticeships &amp; 2027 Passout / New Grad roles
+        </label>
+
+        <label className="checkbox-row">
+          <input
+            type="checkbox"
             checked={form.includeAllTechRoles}
             onChange={(e) => setForm({ ...form, includeAllTechRoles: e.target.checked })}
           />

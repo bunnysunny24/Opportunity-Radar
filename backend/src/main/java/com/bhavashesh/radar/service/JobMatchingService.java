@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
+import java.util.regex.Pattern;
 
 @Service
 public class JobMatchingService {
@@ -20,6 +21,21 @@ public class JobMatchingService {
             "Java", "Spring Boot", "Distributed Systems", "Microservices", "SQL", "PostgreSQL",
             "Redis", "Kafka", "RabbitMQ", "Docker", "Kubernetes", "AWS", "Python",
             "TypeScript", "React", "Go", "C++", "AI", "Machine Learning", "LLM", "Data Engineering"
+    );
+
+    private static final Pattern INDIA_LOCATION_PATTERN = Pattern.compile(
+            "\\b(india|bengaluru|bangalore|hyderabad|chennai|pune|mumbai|gurugram|gurgaon|noida|delhi|new delhi|kolkata|ahmedabad|kochi|trivandrum|thiruvananthapuram|indore|jaipur|coimbatore|mysuru|mysore|chandigarh|bhubaneswar|nagpur|remote\\s*[-,/]?\\s*india)\\b",
+            Pattern.CASE_INSENSITIVE
+    );
+
+    private static final Pattern SENIOR_OR_EXPERIENCED_PATTERN = Pattern.compile(
+            "\\b(senior|sr\\.?|staff|principal|director|manager|vp|vice president|head of|architect|distinguished|fellow|ii|iii|iv|lead\\s+engineer|tech\\s+lead)\\b|\\b([2-9]|1\\d)\\+?\\s*years?\\b",
+            Pattern.CASE_INSENSITIVE
+    );
+
+    private static final Pattern INTERN_OR_2027_PATTERN = Pattern.compile(
+            "\\b(intern|internship|co-op|coop|apprentice|apprenticeship|new\\s*grad|university\\s*grad|graduate\\s*(engineer|trainee|software|developer|analyst)|campus|2027|trainee|fresher|freshers|sde\\s*[-i1]\\b|software\\s+engineer\\s*(i|1)\\b)\\b",
+            Pattern.CASE_INSENSITIVE
     );
 
     public String normalizeUrl(String rawUrl) {
@@ -46,17 +62,48 @@ public class JobMatchingService {
         }
     }
 
+    public boolean isIndiaLocation(String location) {
+        if (location == null || location.isBlank()) return false;
+        return INDIA_LOCATION_PATTERN.matcher(location).find();
+    }
+
+    public boolean isInternOr2027Eligible(JobOpportunity job) {
+        String title = nonNull(job.getTitle());
+        String desc = nonNull(job.getDescriptionSnippet());
+        if (SENIOR_OR_EXPERIENCED_PATTERN.matcher(title).find()) {
+            return false;
+        }
+        if (job.getJobType() == JobType.INTERNSHIP
+                || job.getJobType() == JobType.APPRENTICE
+                || job.getJobType() == JobType.NEW_GRAD) {
+            return true;
+        }
+        return INTERN_OR_2027_PATTERN.matcher(title + " " + desc).find();
+    }
+
+    public boolean passesScopeFilter(JobOpportunity job, RadarSettings settings) {
+        if (settings == null) return true;
+        if (settings.isIndiaOnly() && !isIndiaLocation(job.getLocation())) {
+            return false;
+        }
+        if (settings.isInternAnd2027Only() && !isInternOr2027Eligible(job)) {
+            return false;
+        }
+        return true;
+    }
+
     public JobOpportunity toOpportunity(DiscoveredJob raw, RadarSettings settings) {
         JobOpportunity job = new JobOpportunity();
-        job.setExternalId(raw.externalId());
-        job.setCompany(raw.company().trim());
-        job.setTitle(raw.title().trim());
-        job.setLocation(raw.location() == null || raw.location().isBlank() ? "Unspecified" : raw.location().trim());
-        job.setSalary(raw.salary());
+        job.setExternalId(truncate(raw.externalId(), 250));
+        job.setCompany(truncate(raw.company().trim(), 180));
+        job.setTitle(truncate(raw.title().trim(), 580));
+        String loc = (raw.location() == null || raw.location().isBlank()) ? "Unspecified" : raw.location().trim();
+        job.setLocation(truncate(loc, 950));
+        job.setSalary(truncate(raw.salary(), 180));
         job.setDescriptionSnippet(raw.descriptionSnippet());
         job.setSourceType(raw.sourceType());
-        job.setSourceName(raw.sourceName());
-        job.setApplyUrl(raw.applyUrl().trim());
+        job.setSourceName(truncate(raw.sourceName(), 180));
+        job.setApplyUrl(truncate(raw.applyUrl().trim(), 1000));
         job.setPostedAt(raw.postedAt());
         job.setDeadline(raw.deadline());
         job.setDiscoveredAt(Instant.now());
@@ -66,8 +113,8 @@ public class JobMatchingService {
         String combined = (job.getTitle() + " " + job.getLocation() + " " + nonNull(job.getDescriptionSnippet())).toLowerCase(Locale.ROOT);
         job.setJobType(detectJobType(job.getTitle().toLowerCase(Locale.ROOT)));
         job.setWorkMode(detectWorkMode(combined));
-        job.setSkills(extractSkills(combined, raw.skills()));
-        job.setEligibility(detectEligibility(combined, raw.eligibility(), job.getJobType(), settings));
+        job.setSkills(truncate(extractSkills(combined, raw.skills()), 580));
+        job.setEligibility(truncate(detectEligibility(combined, raw.eligibility(), job.getJobType(), settings), 380));
 
         scoreRelevance(job, combined, settings);
         return job;
@@ -82,7 +129,7 @@ public class JobMatchingService {
         }
         if (titleLower.contains("new grad") || titleLower.contains("university grad")
                 || titleLower.contains("graduate") || titleLower.contains("trainee")
-                || titleLower.contains("campus")) {
+                || titleLower.contains("campus") || titleLower.contains("2027")) {
             return JobType.NEW_GRAD;
         }
         return JobType.FULL_TIME;
@@ -124,8 +171,8 @@ public class JobMatchingService {
         }
         return switch (type) {
             case INTERNSHIP -> "Student / Internship — verify graduation year (" + gradYear + ")";
-            case NEW_GRAD -> "New Grad / Entry-Level — verify " + gradYear + " eligibility";
-            case APPRENTICE -> "Apprenticeship — verify degree & batch eligibility";
+            case NEW_GRAD -> "New Grad / Entry-Level — verify " + gradYear + " passout eligibility";
+            case APPRENTICE -> "Apprenticeship — verify degree & " + gradYear + " batch eligibility";
             case FULL_TIME -> "Verify experience requirement on official portal";
         };
     }
@@ -152,22 +199,15 @@ public class JobMatchingService {
             reasons.add("2027 Tech role match");
         }
 
-        // Penalize clearly senior roles so entry-level matches stand out cleanly
-        if (titleLower.contains("staff") || titleLower.contains("principal") || titleLower.contains("director")
-                || titleLower.contains("vp ") || titleLower.contains("senior") || titleLower.contains("sr.")
-                || titleLower.contains("manager") || titleLower.contains("lead ")) {
-            score -= 35;
+        if (SENIOR_OR_EXPERIENCED_PATTERN.matcher(job.getTitle()).find()) {
+            score -= 40;
         }
 
-        String locLower = job.getLocation().toLowerCase(Locale.ROOT);
-        if (locLower.contains("india") || locLower.contains("bengaluru") || locLower.contains("bangalore")
-                || locLower.contains("hyderabad") || locLower.contains("chennai") || locLower.contains("pune")
-                || locLower.contains("gurugram") || locLower.contains("noida") || locLower.contains("mumbai")
-                || job.getWorkMode() == WorkMode.REMOTE) {
+        if (isIndiaLocation(job.getLocation())) {
             score += 20;
-            reasons.add("India / Remote location");
-        } else {
-            score += 5;
+            reasons.add("India location");
+        } else if (job.getWorkMode() == WorkMode.REMOTE) {
+            score += 10;
         }
 
         if (combined.contains("java") || combined.contains("spring") || combined.contains("distributed") || combined.contains("microservices")) {
@@ -187,5 +227,10 @@ public class JobMatchingService {
 
     private String nonNull(String s) {
         return s == null ? "" : s;
+    }
+
+    private String truncate(String s, int max) {
+        if (s == null) return null;
+        return s.length() <= max ? s : s.substring(0, max - 3) + "...";
     }
 }

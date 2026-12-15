@@ -6,6 +6,7 @@ import com.bhavashesh.radar.repository.JobOpportunityRepository;
 import com.bhavashesh.radar.repository.RadarSettingsRepository;
 import com.bhavashesh.radar.repository.TrackedApplicationRepository;
 import com.bhavashesh.radar.service.DiscoveryService;
+import com.bhavashesh.radar.service.JobMatchingService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -24,16 +25,19 @@ public class JobController {
     private final TrackedApplicationRepository appRepo;
     private final RadarSettingsRepository settingsRepo;
     private final DiscoveryService discoveryService;
+    private final JobMatchingService matchingService;
 
     public JobController(
             JobOpportunityRepository jobRepo,
             TrackedApplicationRepository appRepo,
             RadarSettingsRepository settingsRepo,
-            DiscoveryService discoveryService) {
+            DiscoveryService discoveryService,
+            JobMatchingService matchingService) {
         this.jobRepo = jobRepo;
         this.appRepo = appRepo;
         this.settingsRepo = settingsRepo;
         this.discoveryService = discoveryService;
+        this.matchingService = matchingService;
     }
 
     @GetMapping
@@ -49,7 +53,11 @@ public class JobController {
         RadarSettings settings = settingsRepo.findById(1L).orElseGet(RadarSettings::new);
         String query = q == null ? "" : q.trim().toLowerCase(Locale.ROOT);
 
-        List<JobOpportunity> filtered = all.stream()
+        List<JobOpportunity> scoped = all.stream()
+                .filter(j -> j.getSourceType() == SourceType.MANUAL || matchingService.passesScopeFilter(j, settings))
+                .toList();
+
+        List<JobOpportunity> filtered = scoped.stream()
                 .filter(j -> includeHidden || (j.getStatus() != JobStatus.HIDDEN && j.getStatus() != JobStatus.DUPLICATE && j.getStatus() != JobStatus.EXPIRED))
                 .filter(j -> type == null || j.getJobType() == type)
                 .filter(j -> source == null || j.getSourceType() == source)
@@ -72,10 +80,10 @@ public class JobController {
         }
 
         Instant todayStart = Instant.now().minus(24, ChronoUnit.HOURS);
-        long visibleCount = all.stream().filter(j -> j.getStatus() != JobStatus.HIDDEN && j.getStatus() != JobStatus.DUPLICATE).count();
-        long newToday = all.stream().filter(j -> j.getDiscoveredAt().isAfter(todayStart)).count();
-        long internships = all.stream().filter(j -> j.getJobType() == JobType.INTERNSHIP && j.getStatus() != JobStatus.HIDDEN).count();
-        long matchedCount = all.stream().filter(j -> j.isRelevantForUser() && j.getStatus() != JobStatus.HIDDEN).count();
+        long visibleCount = scoped.stream().filter(j -> j.getStatus() != JobStatus.HIDDEN && j.getStatus() != JobStatus.DUPLICATE).count();
+        long newToday = scoped.stream().filter(j -> j.getDiscoveredAt().isAfter(todayStart)).count();
+        long internships = scoped.stream().filter(j -> j.getJobType() == JobType.INTERNSHIP && j.getStatus() != JobStatus.HIDDEN).count();
+        long matchedCount = scoped.stream().filter(j -> j.isRelevantForUser() && j.getStatus() != JobStatus.HIDDEN).count();
 
         return Map.of(
                 "items", filtered,

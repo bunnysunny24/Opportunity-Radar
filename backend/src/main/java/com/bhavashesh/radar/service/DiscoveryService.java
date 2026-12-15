@@ -98,7 +98,7 @@ public class DiscoveryService {
                         if (res == IngestResult.CREATED) {
                             newJobsFound++;
                             addedForSource++;
-                        } else {
+                        } else if (res == IngestResult.DUPLICATE) {
                             duplicatesSkipped++;
                         }
                     }
@@ -124,7 +124,7 @@ public class DiscoveryService {
                 for (DiscoveredJob raw : gmailRes.discoveredJobs()) {
                     IngestResult res = ingestJob(raw, settings);
                     if (res == IngestResult.CREATED) newJobsFound++;
-                    else duplicatesSkipped++;
+                    else if (res == IngestResult.DUPLICATE) duplicatesSkipped++;
                 }
             }
 
@@ -160,10 +160,13 @@ public class DiscoveryService {
         return runLog;
     }
 
-    public enum IngestResult { CREATED, DUPLICATE }
+    public enum IngestResult { CREATED, DUPLICATE, FILTERED_OUT }
 
     public IngestResult ingestJob(DiscoveredJob raw, RadarSettings settings) {
         JobOpportunity candidate = matchingService.toOpportunity(raw, settings);
+        if (raw.sourceType() != SourceType.MANUAL && !matchingService.passesScopeFilter(candidate, settings)) {
+            return IngestResult.FILTERED_OUT;
+        }
         var existingOpt = jobRepo.findByDedupKey(candidate.getDedupKey());
         if (existingOpt.isPresent()) {
             JobOpportunity existing = existingOpt.get();

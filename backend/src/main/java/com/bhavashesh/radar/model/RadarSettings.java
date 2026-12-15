@@ -23,6 +23,12 @@ public class RadarSettings {
     @Column(nullable = false)
     private boolean includeAllTechRoles = true;
 
+    @Column(nullable = false, columnDefinition = "boolean default true")
+    private boolean indiaOnly = true;
+
+    @Column(nullable = false, columnDefinition = "boolean default true")
+    private boolean internAnd2027Only = true;
+
     @Column(nullable = false)
     private boolean emailAlertsEnabled = true;
 
@@ -42,10 +48,10 @@ public class RadarSettings {
     private String gmailEmail = "";
 
     @Column(length = 500)
-    private String preferredLocations = "India,Bengaluru,Hyderabad,Chennai,Pune,Remote,Worldwide";
+    private String preferredLocations = "India,Bengaluru,Bangalore,Hyderabad,Chennai,Pune,Mumbai,Gurugram,Noida,Remote - India";
 
     @Column(length = 800)
-    private String preferredRoles = "SDE,Software Engineer,Backend,Java,Spring Boot,AI,ML,Data,Platform,Intern,New Grad,Graduate,Apprentice,Analyst";
+    private String preferredRoles = "Intern,Internship,2027,SDE Intern,Software Engineer Intern,Backend Intern,Java Intern,AI/ML Intern,Data Intern,New Grad,University Graduate,Graduate Engineer Trainee,Apprentice";
 
     @Column(nullable = false)
     private Instant updatedAt = Instant.now();
@@ -70,6 +76,12 @@ public class RadarSettings {
 
     public boolean isIncludeAllTechRoles() { return includeAllTechRoles; }
     public void setIncludeAllTechRoles(boolean includeAllTechRoles) { this.includeAllTechRoles = includeAllTechRoles; }
+
+    public boolean isIndiaOnly() { return indiaOnly; }
+    public void setIndiaOnly(boolean indiaOnly) { this.indiaOnly = indiaOnly; }
+
+    public boolean isInternAnd2027Only() { return internAnd2027Only; }
+    public void setInternAnd2027Only(boolean internAnd2027Only) { this.internAnd2027Only = internAnd2027Only; }
 
     public boolean isEmailAlertsEnabled() { return emailAlertsEnabled; }
     public void setEmailAlertsEnabled(boolean emailAlertsEnabled) { this.emailAlertsEnabled = emailAlertsEnabled; }
