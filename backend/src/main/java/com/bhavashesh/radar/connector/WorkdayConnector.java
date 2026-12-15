@@ -43,7 +43,7 @@ public class WorkdayConnector implements JobSourceConnector {
         }
 
         Map<String, DiscoveredJob> byPath = new LinkedHashMap<>();
-        for (String queryText : List.of("intern", "india")) {
+        for (String queryText : List.of("india intern", "india graduate", "india apprentice", "india")) {
             fetchQuery(endpointUrl, siteBase, source, queryText, byPath);
         }
         return new ArrayList<>(byPath.values());

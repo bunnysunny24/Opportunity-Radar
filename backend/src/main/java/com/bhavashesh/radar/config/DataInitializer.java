@@ -9,6 +9,9 @@ import org.springframework.stereotype.Component;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @Component
 public class DataInitializer implements CommandLineRunner {
@@ -17,6 +20,7 @@ public class DataInitializer implements CommandLineRunner {
     private final MonitoredSourceRepository sourceRepo;
     private final TrackedApplicationRepository appRepo;
     private final JobOpportunityRepository jobRepo;
+    private final NotificationEventRepository notificationRepo;
     private final JobMatchingService matchingService;
 
     public DataInitializer(
@@ -24,11 +28,13 @@ public class DataInitializer implements CommandLineRunner {
             MonitoredSourceRepository sourceRepo,
             TrackedApplicationRepository appRepo,
             JobOpportunityRepository jobRepo,
+            NotificationEventRepository notificationRepo,
             JobMatchingService matchingService) {
         this.settingsRepo = settingsRepo;
         this.sourceRepo = sourceRepo;
         this.appRepo = appRepo;
         this.jobRepo = jobRepo;
+        this.notificationRepo = notificationRepo;
         this.matchingService = matchingService;
     }
 
@@ -49,7 +55,7 @@ public class DataInitializer implements CommandLineRunner {
             return settingsRepo.save(s);
         });
 
-        // Clean up any pre-existing non-India / non-intern-2027 NEW listings from earlier runs
+        // Clean up any pre-existing non-India / non-intern-2027 NEW listings
         if (settings.isIndiaOnly() || settings.isInternAnd2027Only()) {
             List<JobOpportunity> outOfScope = jobRepo.findAll().stream()
                     .filter(j -> j.getStatus() == JobStatus.NEW && j.getSourceType() != SourceType.MANUAL)
@@ -60,26 +66,70 @@ public class DataInitializer implements CommandLineRunner {
             }
         }
 
-        // Remove known broken 404 Greenhouse board tokens if present from earlier seed
+        // Remove orphaned NEW_JOB notifications whose job was purged as out-of-scope
+        Set<Long> validJobIds = jobRepo.findAll().stream().map(JobOpportunity::getId).collect(Collectors.toSet());
+        List<NotificationEvent> staleNotifs = notificationRepo.findAll().stream()
+                .filter(n -> n.getType() == NotificationType.NEW_JOB && n.getJobId() != null && !validJobIds.contains(n.getJobId()))
+                .toList();
+        if (!staleNotifs.isEmpty()) {
+            notificationRepo.deleteAll(staleNotifs);
+        }
+
+        // Remove known broken 404 Greenhouse board tokens if present
+        Set<String> brokenTokens = Set.of("phonepe", "razorpay", "postman", "browserstack");
         sourceRepo.findAll().stream()
                 .filter(s -> s.getConnectorType() == SourceType.GREENHOUSE
-                        && ("phonepe".equalsIgnoreCase(s.getBoardToken()) || "razorpay".equalsIgnoreCase(s.getBoardToken())))
+                        && s.getBoardToken() != null
+                        && brokenTokens.contains(s.getBoardToken().toLowerCase(Locale.ROOT)))
                 .forEach(sourceRepo::delete);
 
-        if (sourceRepo.count() == 0) {
-            sourceRepo.saveAll(List.of(
-                    gh("Stripe", "FINTECH", "stripe"),
-                    gh("Rubrik", "TECH", "rubrik"),
-                    gh("Cloudflare", "TECH", "cloudflare"),
-                    gh("Databricks", "TECH", "databricks"),
-                    gh("Airbnb", "TECH", "airbnb"),
-                    gh("Postman", "TECH", "postman"),
-                    gh("BrowserStack", "TECH", "browserstack"),
-                    workday("Target", "ENTERPRISE", "https://target.wd5.myworkdayjobs.com/wday/cxs/target/targetcareers/jobs"),
-                    workday("Philips", "ENTERPRISE", "https://philips.wd3.myworkdayjobs.com/wday/cxs/philips/jobs-and-careers/jobs"),
-                    workday("HPE", "TECH", "https://hpe.wd5.myworkdayjobs.com/wday/cxs/hpe/Jobsathpe/jobs"),
-                    workday("State Street", "FINTECH", "https://statestreet.wd1.myworkdayjobs.com/wday/cxs/statestreet/Global/jobs")
-            ));
+        // Idempotently ensure verified live company portals are monitored
+        List<MonitoredSource> verifiedSources = List.of(
+                // Greenhouse (verified 200 OK)
+                gh("Stripe", "FINTECH", "stripe"),
+                gh("Rubrik", "TECH", "rubrik"),
+                gh("Cloudflare", "TECH", "cloudflare"),
+                gh("Databricks", "TECH", "databricks"),
+                gh("Airbnb", "TECH", "airbnb"),
+                gh("Coinbase", "FINTECH", "coinbase"),
+                gh("Twilio", "TECH", "twilio"),
+                gh("Okta", "TECH", "okta"),
+                gh("MongoDB", "TECH", "mongodb"),
+                gh("Elastic", "TECH", "elastic"),
+                gh("GitLab", "TECH", "gitlab"),
+                gh("Figma", "TECH", "figma"),
+                gh("Zscaler", "TECH", "zscaler"),
+                gh("Fivetran", "TECH", "fivetran"),
+                gh("Datadog", "TECH", "datadog"),
+                gh("Dropbox", "TECH", "dropbox"),
+                gh("Pinterest", "TECH", "pinterest"),
+                gh("Lyft", "TECH", "lyft"),
+                gh("Coursera", "TECH", "coursera"),
+                // Workday (verified 200 OK with India portals)
+                workday("Target", "ENTERPRISE", "https://target.wd5.myworkdayjobs.com/wday/cxs/target/targetcareers/jobs"),
+                workday("Philips", "ENTERPRISE", "https://philips.wd3.myworkdayjobs.com/wday/cxs/philips/jobs-and-careers/jobs"),
+                workday("HPE", "TECH", "https://hpe.wd5.myworkdayjobs.com/wday/cxs/hpe/Jobsathpe/jobs"),
+                workday("HP", "TECH", "https://hp.wd5.myworkdayjobs.com/wday/cxs/hp/ExternalCareerSite/jobs"),
+                workday("State Street", "FINTECH", "https://statestreet.wd1.myworkdayjobs.com/wday/cxs/statestreet/Global/jobs"),
+                workday("Salesforce", "TECH", "https://salesforce.wd12.myworkdayjobs.com/wday/cxs/salesforce/External_Career_Site/jobs"),
+                workday("NVIDIA", "TECH", "https://nvidia.wd5.myworkdayjobs.com/wday/cxs/nvidia/NVIDIAExternalCareerSite/jobs"),
+                workday("Adobe", "TECH", "https://adobe.wd5.myworkdayjobs.com/wday/cxs/adobe/external_experienced/jobs"),
+                workday("PayPal", "FINTECH", "https://paypal.wd1.myworkdayjobs.com/wday/cxs/paypal/jobs/jobs"),
+                workday("Mastercard", "FINTECH", "https://mastercard.wd1.myworkdayjobs.com/wday/cxs/mastercard/CorporateCareers/jobs"),
+                workday("Cisco", "TECH", "https://cisco.wd5.myworkdayjobs.com/wday/cxs/cisco/Cisco_Careers/jobs"),
+                workday("Thales", "ENTERPRISE", "https://thales.wd3.myworkdayjobs.com/wday/cxs/thales/Careers/jobs"),
+                workday("Rolls-Royce", "ENTERPRISE", "https://rollsroyce.wd3.myworkdayjobs.com/wday/cxs/rollsroyce/professional/jobs")
+        );
+
+        Set<String> existingNames = sourceRepo.findAll().stream()
+                .map(s -> s.getCompanyName().trim().toLowerCase(Locale.ROOT))
+                .collect(Collectors.toSet());
+
+        List<MonitoredSource> missing = verifiedSources.stream()
+                .filter(s -> !existingNames.contains(s.getCompanyName().trim().toLowerCase(Locale.ROOT)))
+                .toList();
+        if (!missing.isEmpty()) {
+            sourceRepo.saveAll(missing);
         }
 
         if (appRepo.count() == 0) {
