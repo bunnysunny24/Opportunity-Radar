@@ -9,6 +9,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.MediaType;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -46,6 +47,15 @@ public class NotificationService {
 
     @Value("${radar.notifications.ntfy-topic:}")
     private String envNtfyTopic;
+
+    @Value("${radar.notifications.telegram-enabled:false}")
+    private boolean envTelegramEnabled;
+
+    @Value("${radar.notifications.telegram-bot-token:}")
+    private String envTelegramBotToken;
+
+    @Value("${radar.notifications.telegram-chat-id:}")
+    private String envTelegramChatId;
 
     public NotificationService(
             NotificationEventRepository notificationRepo,
@@ -108,9 +118,22 @@ public class NotificationService {
                     "New " + job.getJobType().name().replace('_', ' ') + ": " + job.getCompany(),
                     job.getTitle() + " · " + job.getLocation() + " (" + job.getSourceName() + ")",
                     job.getApplyUrl(),
-                    "high",
+                    "urgent",
                     settings
             );
+        }
+
+        if (isTelegramActive(settings) && job.isRelevantForUser()) {
+            String tgText = String.format(
+                    "🚀 *New %s Opening*\n*%s* — %s\n📍 %s\n🎓 %s\n🔎 %s",
+                    escapeMarkdown(job.getJobType().name().replace('_', ' ')),
+                    escapeMarkdown(job.getCompany()),
+                    escapeMarkdown(job.getTitle()),
+                    escapeMarkdown(job.getLocation()),
+                    escapeMarkdown(nonNull(job.getEligibility())),
+                    escapeMarkdown(job.getSourceName())
+            );
+            sendTelegramPush(tgText, job.getApplyUrl(), settings, null);
         }
 
         NotificationEvent saved = notificationRepo.save(event);
@@ -142,9 +165,20 @@ public class NotificationService {
                     "App Update: " + app.getCompany() + " (" + app.getStatus() + ")",
                     app.getRoleTitle() + " · " + summary,
                     app.getApplyUrl(),
-                    "default",
+                    "high",
                     settings
             );
+        }
+
+        if (isTelegramActive(settings)) {
+            String tgText = String.format(
+                    "📩 *Application Update*\n*%s* — %s\nStatus: *%s*\n%s",
+                    escapeMarkdown(app.getCompany()),
+                    escapeMarkdown(app.getRoleTitle()),
+                    escapeMarkdown(app.getStatus().name()),
+                    escapeMarkdown(summary)
+            );
+            sendTelegramPush(tgText, app.getApplyUrl(), settings, null);
         }
 
         NotificationEvent saved = notificationRepo.save(event);
@@ -208,11 +242,84 @@ public class NotificationService {
         temp.setNtfyTopic(topic);
         return sendNtfyPush(
                 "Opportunity Radar Phone Alerts Active",
-                "You will get instant lock-screen alerts for India Internships & 2027 Passout openings.",
+                "Urgent priority push active for India Internships & 2027 Passout openings.",
                 null,
-                "high",
+                "urgent",
                 temp
         );
+    }
+
+    public boolean sendTestTelegram(String chatId, String overrideBotToken) {
+        RadarSettings temp = new RadarSettings();
+        temp.setTelegramEnabled(true);
+        temp.setTelegramChatId(chatId);
+        return sendTelegramPush(
+                "🔔 *Opportunity Radar Connected!*\nInstant Doze-mode push alerts are active for India Internships & 2027 Passouts.",
+                null,
+                temp,
+                overrideBotToken
+        );
+    }
+
+    private boolean isTelegramActive(RadarSettings settings) {
+        boolean enabled = settings.isTelegramEnabled() || envTelegramEnabled;
+        String token = resolveTelegramToken(null);
+        String chatId = resolveTelegramChatId(settings);
+        return enabled && !token.isBlank() && !chatId.isBlank();
+    }
+
+    private String resolveTelegramToken(String overrideToken) {
+        if (overrideToken != null && !overrideToken.isBlank()) return overrideToken.trim();
+        return envTelegramBotToken == null ? "" : envTelegramBotToken.trim();
+    }
+
+    private String resolveTelegramChatId(RadarSettings settings) {
+        if (settings.getTelegramChatId() != null && !settings.getTelegramChatId().isBlank()) {
+            return settings.getTelegramChatId().trim();
+        }
+        return envTelegramChatId == null ? "" : envTelegramChatId.trim();
+    }
+
+    private boolean sendTelegramPush(String text, String applyUrl, RadarSettings settings, String overrideToken) {
+        String token = resolveTelegramToken(overrideToken);
+        String chatId = resolveTelegramChatId(settings);
+        if (token.isBlank() || chatId.isBlank()) return false;
+        String url = "https://api.telegram.org/bot" + token + "/sendMessage";
+        try {
+            Map<String, Object> body;
+            if (applyUrl != null && !applyUrl.isBlank()) {
+                body = Map.of(
+                        "chat_id", chatId,
+                        "text", text,
+                        "parse_mode", "Markdown",
+                        "disable_web_page_preview", true,
+                        "reply_markup", Map.of(
+                                "inline_keyboard", List.of(List.of(Map.of("text", "Apply Now ↗", "url", applyUrl)))
+                        )
+                );
+            } else {
+                body = Map.of(
+                        "chat_id", chatId,
+                        "text", text,
+                        "parse_mode", "Markdown"
+                );
+            }
+            restClient.post()
+                    .uri(url)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(body)
+                    .retrieve()
+                    .toBodilessEntity();
+            return true;
+        } catch (Exception ex) {
+            log.warn("Failed to send Telegram push: {}", ex.getMessage());
+            return false;
+        }
+    }
+
+    private String escapeMarkdown(String s) {
+        if (s == null) return "";
+        return s.replace("_", "\\_").replace("*", "\\*").replace("`", "\\`").replace("[", "\\[");
     }
 
     private boolean isNtfyActive(RadarSettings settings) {

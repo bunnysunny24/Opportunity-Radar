@@ -42,6 +42,9 @@ radar:
     ntfy-enabled: ${RADAR_NTFY_ENABLED:false}
     ntfy-server-url: ${RADAR_NTFY_SERVER_URL:https://ntfy.sh}
     ntfy-topic: ${RADAR_NTFY_TOPIC:}
+    telegram-enabled: ${RADAR_TELEGRAM_ENABLED:false}
+    telegram-bot-token: ${RADAR_TELEGRAM_BOT_TOKEN:}
+    telegram-chat-id: ${RADAR_TELEGRAM_CHAT_ID:}
   gmail:
     imap-enabled: ${RADAR_GMAIL_IMAP_ENABLED:false}
     email: ${RADAR_GMAIL_EMAIL:}

@@ -34,6 +34,12 @@ services:
         value: https://ntfy.sh
       - key: RADAR_NTFY_TOPIC
         sync: false
+      - key: RADAR_TELEGRAM_ENABLED
+        value: "false"
+      - key: RADAR_TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: RADAR_TELEGRAM_CHAT_ID
+        sync: false
       - key: RADAR_EMAIL_ALERTS_ENABLED
         value: "true"
       - key: RADAR_GMAIL_EMAIL

@@ -55,11 +55,12 @@ Then open `http://localhost:3000`.
 
 ## 24/7 Cloud App + Phone Push Notifications (Hands-Free Setup)
 
-### 1. Instant Phone Lock-Screen Alerts (`ntfy`)
+### 1. Instant Phone Lock-Screen Alerts (`ntfy` or `Telegram`)
 1. Install the free **ntfy** app on Android (Google Play) or iPhone (App Store).
-2. Subscribe to a private topic name (e.g., `bhavashesh-radar-2027-secret`).
-3. Enter that same topic in **Settings → Phone Lock-Screen Push Alerts via ntfy**, enable it, and click **Test Phone Push**.
-   - Every new India Internship / 2027 Passout opening sends an instant lock-screen push with a one-tap **Apply Now** action.
+2. Subscribe to a private topic name with **no spaces** (e.g., `bhavashesh_radar_2027_8492`), leave **Use another server** unchecked, and check **Instant delivery in doze mode**.
+3. Enter that exact topic in **Settings → Phone Lock-Screen Push Alerts via ntfy**, enable it, and click **Test ntfy**.
+   - Every new India Internship / 2027 Passout opening sends an instant `urgent`-priority lock-screen push with a one-tap **Apply Now** action.
+   - Optionally, enable **Telegram Bot Instant Push** in **Settings** (`RADAR_TELEGRAM_BOT_TOKEN` + `RADAR_TELEGRAM_CHAT_ID`) for FCM Doze-mode delivery with inline **Apply Now** buttons.
 
 ### 2. Deploy 24/7 in One Click (Render or Railway)
 This repository includes a single-container [Dockerfile](Dockerfile) (serving the installable React PWA directly from Spring Boot) plus [render.yaml](render.yaml) and [railway.json](railway.json):

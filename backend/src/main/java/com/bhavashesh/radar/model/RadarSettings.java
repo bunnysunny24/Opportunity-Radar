@@ -47,6 +47,12 @@ public class RadarSettings {
     @Column(length = 180)
     private String ntfyTopic = "";
 
+    @Column(nullable = false, columnDefinition = "boolean default false")
+    private boolean telegramEnabled = false;
+
+    @Column(length = 120)
+    private String telegramChatId = "";
+
     @Column(length = 250)
     private String alertEmail = "";
 
@@ -109,6 +115,12 @@ public class RadarSettings {
 
     public String getNtfyTopic() { return ntfyTopic; }
     public void setNtfyTopic(String ntfyTopic) { this.ntfyTopic = ntfyTopic; }
+
+    public boolean isTelegramEnabled() { return telegramEnabled; }
+    public void setTelegramEnabled(boolean telegramEnabled) { this.telegramEnabled = telegramEnabled; }
+
+    public String getTelegramChatId() { return telegramChatId; }
+    public void setTelegramChatId(String telegramChatId) { this.telegramChatId = telegramChatId; }
 
     public String getAlertEmail() { return alertEmail; }
     public void setAlertEmail(String alertEmail) { this.alertEmail = alertEmail; }

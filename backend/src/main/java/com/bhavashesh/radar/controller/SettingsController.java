@@ -59,6 +59,17 @@ public class SettingsController {
         return Map.of("sent", sent, "topic", topic == null ? "" : topic);
     }
 
+    public record TestTelegramRequest(String chatId, String botToken) {}
+
+    @PostMapping("/test-telegram")
+    public Map<String, Object> testTelegram(@RequestBody TestTelegramRequest req) {
+        RadarSettings settings = get();
+        String chatId = (req.chatId() != null && !req.chatId().isBlank())
+                ? req.chatId().trim() : settings.getTelegramChatId();
+        boolean sent = notificationService.sendTestTelegram(chatId, req.botToken());
+        return Map.of("sent", sent, "chatId", chatId == null ? "" : chatId);
+    }
+
     public record GmailSyncRequest(String appPassword) {}
 
     @PostMapping("/sync-gmail")

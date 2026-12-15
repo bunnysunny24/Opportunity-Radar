@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Bell, Mail, RefreshCw, Save, Smartphone } from 'lucide-react';
+import { Bell, Mail, RefreshCw, Save, Send, Smartphone } from 'lucide-react';
 import type { FeedMode, RadarSettings } from '../types';
 
 interface Props {
@@ -7,6 +7,7 @@ interface Props {
   onSave: (settings: RadarSettings) => Promise<void>;
   onTestEmail: (email: string) => Promise<{ sent: boolean; recipient: string }>;
   onTestNtfy: (serverUrl: string, topic: string) => Promise<{ sent: boolean; topic: string }>;
+  onTestTelegram: (chatId: string, botToken?: string) => Promise<{ sent: boolean; chatId: string }>;
   onSyncGmail: (appPassword?: string) => Promise<{
     emailsScanned: number;
     applicationsUpdated: number;
@@ -20,11 +21,13 @@ export const SettingsView: React.FC<Props> = ({
   onSave,
   onTestEmail,
   onTestNtfy,
+  onTestTelegram,
   onSyncGmail,
   onTestDesktopPopup,
 }) => {
   const [form, setForm] = useState<RadarSettings>(settings);
   const [gmailAppPassword, setGmailAppPassword] = useState('');
+  const [telegramBotToken, setTelegramBotToken] = useState('');
   const [statusMsg, setStatusMsg] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -56,8 +59,21 @@ export const SettingsView: React.FC<Props> = ({
     const res = await onTestNtfy(form.ntfyServerUrl || 'https://ntfy.sh', form.ntfyTopic.trim());
     setStatusMsg(
       res.sent
-        ? `Phone push sent to ntfy topic "${res.topic}". Check your phone!`
+        ? `Urgent phone push sent to ntfy topic "${res.topic}".`
         : 'Failed to reach ntfy server. Check Server URL and topic name.'
+    );
+  };
+
+  const handleTestTelegram = async () => {
+    if (!form.telegramChatId.trim()) {
+      setStatusMsg('Enter your Telegram Chat ID first (get it from @userinfobot on Telegram).');
+      return;
+    }
+    const res = await onTestTelegram(form.telegramChatId.trim(), telegramBotToken);
+    setStatusMsg(
+      res.sent
+        ? `Telegram instant Doze-mode push sent to chat ${res.chatId}!`
+        : 'Telegram failed. Make sure RADAR_TELEGRAM_BOT_TOKEN is set (or enter Bot Token for test) and you sent /start to your bot.'
     );
   };
 
@@ -209,11 +225,41 @@ export const SettingsView: React.FC<Props> = ({
         </div>
 
         <div className="field">
-          <label>ntfy Server URL</label>
+          <label>ntfy Server URL (use https://ntfy.sh for FCM Doze wake-up, or custom server)</label>
           <input
             className="input"
             value={form.ntfyServerUrl || 'https://ntfy.sh'}
             onChange={(e) => setForm({ ...form, ntfyServerUrl: e.target.value })}
+          />
+        </div>
+
+        <label className="checkbox-row">
+          <input
+            type="checkbox"
+            checked={form.telegramEnabled}
+            onChange={(e) => setForm({ ...form, telegramEnabled: e.target.checked })}
+          />
+          Telegram Bot Instant Push (wakes Android reliably in Doze mode via FCM)
+        </label>
+
+        <div className="field">
+          <label>Telegram Chat ID (message @userinfobot on Telegram to get your ID)</label>
+          <input
+            className="input"
+            value={form.telegramChatId || ''}
+            onChange={(e) => setForm({ ...form, telegramChatId: e.target.value })}
+            placeholder="e.g., 123456789"
+          />
+        </div>
+
+        <div className="field">
+          <label>Telegram Bot Token (optional for test; set RADAR_TELEGRAM_BOT_TOKEN in env for 24/7)</label>
+          <input
+            type="password"
+            className="input"
+            value={telegramBotToken}
+            onChange={(e) => setTelegramBotToken(e.target.value)}
+            placeholder="123456:ABC-DEF... from @BotFather"
           />
         </div>
 
@@ -264,7 +310,10 @@ export const SettingsView: React.FC<Props> = ({
             <Save size={14} /> {saving ? 'Saving...' : 'Save Settings'}
           </button>
           <button type="button" className="btn" onClick={handleTestNtfy}>
-            <Smartphone size={14} /> Test Phone Push
+            <Smartphone size={14} /> Test ntfy
+          </button>
+          <button type="button" className="btn" onClick={handleTestTelegram}>
+            <Send size={14} /> Test Telegram
           </button>
           <button type="button" className="btn" onClick={handleTestEmail}>
             <Mail size={14} /> Test Email

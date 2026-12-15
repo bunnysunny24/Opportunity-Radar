@@ -144,6 +144,13 @@ export const api = {
     });
   },
 
+  testTelegram(chatId: string, botToken?: string): Promise<{ sent: boolean; chatId: string }> {
+    return request('/api/settings/test-telegram', {
+      method: 'POST',
+      body: JSON.stringify({ chatId, botToken: botToken || '' }),
+    });
+  },
+
   syncGmail(appPassword?: string): Promise<{
     emailsScanned: number;
     applicationsUpdated: number;

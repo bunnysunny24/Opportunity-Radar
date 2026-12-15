@@ -117,6 +117,8 @@ export interface RadarSettings {
   ntfyEnabled: boolean;
   ntfyServerUrl: string;
   ntfyTopic: string;
+  telegramEnabled: boolean;
+  telegramChatId: string;
   alertEmail: string;
   gmailImapEnabled: boolean;
   gmailEmail: string;

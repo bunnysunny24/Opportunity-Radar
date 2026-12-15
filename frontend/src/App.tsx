@@ -403,6 +403,7 @@ export default function App() {
             }}
             onTestEmail={(email) => api.testEmail(email)}
             onTestNtfy={(serverUrl, topic) => api.testNtfy(serverUrl, topic)}
+            onTestTelegram={(chatId, botToken) => api.testTelegram(chatId, botToken)}
             onSyncGmail={async (pwd) => {
               const res = await api.syncGmail(pwd);
               await loadAll();
