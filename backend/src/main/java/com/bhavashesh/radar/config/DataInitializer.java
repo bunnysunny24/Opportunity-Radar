@@ -55,12 +55,21 @@ public class DataInitializer implements CommandLineRunner {
             return settingsRepo.save(s);
         });
 
-        // Clean up any pre-existing non-India / non-intern-2027 NEW listings
+        // Reclassify jobType on existing NEW listings and clean up non-India / 2025-2026 / out-of-scope NEW listings
         if (settings.isIndiaOnly() || settings.isInternAnd2027Only()) {
-            List<JobOpportunity> outOfScope = jobRepo.findAll().stream()
+            List<JobOpportunity> allNew = jobRepo.findAll().stream()
                     .filter(j -> j.getStatus() == JobStatus.NEW && j.getSourceType() != SourceType.MANUAL)
+                    .toList();
+            allNew.forEach(matchingService::reclassifyJobType);
+            List<JobOpportunity> outOfScope = allNew.stream()
                     .filter(j -> !matchingService.passesScopeFilter(j, settings))
                     .toList();
+            List<JobOpportunity> inScope = allNew.stream()
+                    .filter(j -> matchingService.passesScopeFilter(j, settings))
+                    .toList();
+            if (!inScope.isEmpty()) {
+                jobRepo.saveAll(inScope);
+            }
             if (!outOfScope.isEmpty()) {
                 jobRepo.deleteAll(outOfScope);
             }

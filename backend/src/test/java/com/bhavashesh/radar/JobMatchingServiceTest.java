@@ -82,5 +82,20 @@ class JobMatchingServiceTest {
                 SourceType.WORKDAY, "Target", "https://target.wd5.myworkdayjobs.com/5",
                 Instant.now(), null), settings);
         assertTrue(service.passesScopeFilter(india2027, settings));
+
+        JobOpportunity internalFalsePositive = service.toOpportunity(new DiscoveredJob(
+                "6", "CrowdStrike", "Specialist 2, International Payroll", "India - Pune",
+                null, null, null, "Payroll operations",
+                SourceType.WORKDAY, "CrowdStrike", "https://crowdstrike.wd5.myworkdayjobs.com/6",
+                Instant.now(), null), settings);
+        assertEquals(JobType.FULL_TIME, internalFalsePositive.getJobType());
+        assertFalse(service.passesScopeFilter(internalFalsePositive, settings));
+
+        JobOpportunity batch2026Only = service.toOpportunity(new DiscoveredJob(
+                "7", "NVIDIA", "AI ML Intern - Fall 2026", "Bengaluru, India",
+                null, null, null, "For 2026 passouts only",
+                SourceType.WORKDAY, "NVIDIA", "https://nvidia.wd5.myworkdayjobs.com/7",
+                Instant.now(), null), settings);
+        assertFalse(service.passesScopeFilter(batch2026Only, settings));
     }
 }

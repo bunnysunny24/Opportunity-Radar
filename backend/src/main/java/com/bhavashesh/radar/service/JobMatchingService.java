@@ -33,10 +33,27 @@ public class JobMatchingService {
             Pattern.CASE_INSENSITIVE
     );
 
-    private static final Pattern INTERN_OR_2027_PATTERN = Pattern.compile(
-            "\\b(intern|internship|co-op|coop|apprentice|apprenticeship|new\\s*grad|university\\s*grad|graduate\\s*(engineer|trainee|software|developer|analyst)|campus|2027|trainee|fresher|freshers|sde\\s*[-i1]\\b|software\\s+engineer\\s*(i|1)\\b)\\b",
+    private static final Pattern INTERN_TITLE_PATTERN = Pattern.compile(
+            "\\b(intern|internship|internships|co-op|coop)\\b",
             Pattern.CASE_INSENSITIVE
     );
+
+    private static final Pattern INTERN_OR_2027_PATTERN = Pattern.compile(
+            "\\b(intern|internship|internships|co-op|coop|apprentice|apprenticeship|new\\s*grad|university\\s*grad|graduate\\s*(engineer|trainee|software|developer|analyst|program)|campus\\s*(hire|hiring|program)|2027|trainee|fresher|freshers|sde\\s*[-i1]\\b|software\\s+engineer\\s*(i|1)\\b)\\b",
+            Pattern.CASE_INSENSITIVE
+    );
+
+    private static final Pattern PAST_BATCH_TITLE_PATTERN = Pattern.compile(
+            "\\b(2023|2024|2025|2026)\\b",
+            Pattern.CASE_INSENSITIVE
+    );
+
+    private static final Pattern PAST_BATCH_DESC_PATTERN = Pattern.compile(
+            "\\b((class|batch|cohort|pass\\s*-?outs?|graduating|graduates?)\\s*(of|in|for)?\\s*(2023|2024|2025|2026)|(2023|2024|2025|2026)\\s*(batch|pass\\s*-?outs?|grad|graduate|graduating|intern|cohort|new\\s*grad))\\b",
+            Pattern.CASE_INSENSITIVE
+    );
+
+    private static final Pattern YEAR_2027_PATTERN = Pattern.compile("\\b2027\\b");
 
     public String normalizeUrl(String rawUrl) {
         if (rawUrl == null || rawUrl.isBlank()) return "";
@@ -73,12 +90,21 @@ public class JobMatchingService {
         if (SENIOR_OR_EXPERIENCED_PATTERN.matcher(title).find()) {
             return false;
         }
+        String combined = title + " " + desc;
+        boolean mentions2027 = YEAR_2027_PATTERN.matcher(combined).find();
+        if (!mentions2027 && (PAST_BATCH_TITLE_PATTERN.matcher(title).find() || PAST_BATCH_DESC_PATTERN.matcher(desc).find())) {
+            return false;
+        }
         if (job.getJobType() == JobType.INTERNSHIP
                 || job.getJobType() == JobType.APPRENTICE
                 || job.getJobType() == JobType.NEW_GRAD) {
             return true;
         }
-        return INTERN_OR_2027_PATTERN.matcher(title + " " + desc).find();
+        return INTERN_OR_2027_PATTERN.matcher(title).find() || mentions2027;
+    }
+
+    public void reclassifyJobType(JobOpportunity job) {
+        job.setJobType(detectJobType(nonNull(job.getTitle()).toLowerCase(Locale.ROOT)));
     }
 
     public boolean passesScopeFilter(JobOpportunity job, RadarSettings settings) {
@@ -121,7 +147,7 @@ public class JobMatchingService {
     }
 
     private JobType detectJobType(String titleLower) {
-        if (titleLower.contains("intern") || titleLower.contains("co-op") || titleLower.contains("coop")) {
+        if (INTERN_TITLE_PATTERN.matcher(titleLower).find()) {
             return JobType.INTERNSHIP;
         }
         if (titleLower.contains("apprentice")) {
