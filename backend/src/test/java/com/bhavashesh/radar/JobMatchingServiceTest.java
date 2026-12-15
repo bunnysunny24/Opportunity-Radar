@@ -97,5 +97,25 @@ class JobMatchingServiceTest {
                 SourceType.WORKDAY, "NVIDIA", "https://nvidia.wd5.myworkdayjobs.com/7",
                 Instant.now(), null), settings);
         assertFalse(service.passesScopeFilter(batch2026Only, settings));
+
+        // Full-JD check: title looks like generic apprentice, but bottom of JD says "from 2026 batch"
+        JobOpportunity hidden2026BatchInJd = service.toOpportunity(new DiscoveredJob(
+                "8", "Red Hat", "Apprentice - Associate Data Scientist", "Pune, India",
+                null, null, null, "Join our 6-month apprenticeship program.",
+                SourceType.WORKDAY, "Red Hat", "https://redhat.wd5.myworkdayjobs.com/8",
+                Instant.now(), null,
+                "About the Job: Join Pune team. ".repeat(30)
+                        + " What You Will Bring: Bachelor's degree in engineering from 2026 batch."), settings);
+        assertFalse(service.passesScopeFilter(hidden2026BatchInJd, settings));
+
+        // Full-JD check: pursuing student without explicit 2027 year still allowed
+        JobOpportunity pursuingStudent = service.toOpportunity(new DiscoveredJob(
+                "9", "PayPal", "Software Engineering Intern", "Chennai, India",
+                null, null, null, "Build backend services.",
+                SourceType.WORKDAY, "PayPal", "https://paypal.wd1.myworkdayjobs.com/9",
+                Instant.now(), null,
+                "Requirements: Currently pursuing a Bachelor's degree in Computer Science."), settings);
+        assertTrue(service.passesScopeFilter(pursuingStudent, settings));
+        assertTrue(pursuingStudent.getEligibility().contains("Currently pursuing"));
     }
 }

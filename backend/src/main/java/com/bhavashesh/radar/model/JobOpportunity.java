@@ -82,6 +82,9 @@ public class JobOpportunity {
     @Column(nullable = false)
     private boolean relevantForUser = true;
 
+    @Column(nullable = false, columnDefinition = "boolean default true")
+    private boolean batch2027Eligible = true;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 24)
     private JobStatus status = JobStatus.NEW;
@@ -157,6 +160,9 @@ public class JobOpportunity {
 
     public boolean isRelevantForUser() { return relevantForUser; }
     public void setRelevantForUser(boolean relevantForUser) { this.relevantForUser = relevantForUser; }
+
+    public boolean isBatch2027Eligible() { return batch2027Eligible; }
+    public void setBatch2027Eligible(boolean batch2027Eligible) { this.batch2027Eligible = batch2027Eligible; }
 
     public JobStatus getStatus() { return status; }
     public void setStatus(JobStatus status) { this.status = status; }

@@ -43,13 +43,28 @@ public class JobMatchingService {
             Pattern.CASE_INSENSITIVE
     );
 
+    private static final Pattern NON_TECH_NOISE_PATTERN = Pattern.compile(
+            "\\b(commerce\\s+graduate|mba\\s+finance|chartered\\s+accountant|b\\.com|ca\\s+inter|talent\\s+acquisition|people\\s+experience|people\\s+support|employment\\s+marketing|internal\\s+auditor|payroll|legal\\s+intern|sales\\s+intern|marketing\\s+intern|hr\\s+intern)\\b",
+            Pattern.CASE_INSENSITIVE
+    );
+
     private static final Pattern PAST_BATCH_TITLE_PATTERN = Pattern.compile(
-            "\\b(2023|2024|2025|2026)\\b",
+            "\\b(2022|2023|2024|2025|2026)\\b",
             Pattern.CASE_INSENSITIVE
     );
 
     private static final Pattern PAST_BATCH_DESC_PATTERN = Pattern.compile(
-            "\\b((class|batch|cohort|pass\\s*-?outs?|graduating|graduates?)\\s*(of|in|for)?\\s*(2023|2024|2025|2026)|(2023|2024|2025|2026)\\s*(batch|pass\\s*-?outs?|grad|graduate|graduating|intern|cohort|new\\s*grad))\\b",
+            "\\b((class|batch|cohort|pass\\s*-?outs?|graduating|graduated|graduates?|passout)\\s*(of|in|for|from)?\\s*(2022|2023|2024|2025|2026)|(2022|2023|2024|2025|2026)\\s*(batch|pass\\s*-?outs?|passout|grad|graduate|graduates|graduating|intern|cohort|new\\s*grad)|from\\s+(2022|2023|2024|2025|2026)\\s+batch|fall\\s+2026|summer\\s+2026|winter\\s+2026)\\b",
+            Pattern.CASE_INSENSITIVE
+    );
+
+    private static final Pattern PURSUING_OR_FINAL_YEAR_PATTERN = Pattern.compile(
+            "\\b(currently\\s+pursuing|currently\\s+enrolled|pursuing\\s+(a\\s+)?(bachelor|b\\.?tech|b\\.?e|master|m\\.?tech|degree)|final\\s*-?year|pre-?final\\s*-?year|expected\\s+(to\\s+)?graduat|enrolled\\s+in\\s+(a\\s+)?(full-time\\s+)?(degree|bachelor|university)|undergraduate\\s+student)\\b",
+            Pattern.CASE_INSENSITIVE
+    );
+
+    private static final Pattern ALREADY_GRADUATED_PATTERN = Pattern.compile(
+            "\\b(already\\s+graduated|completed\\s+(their|your)\\s+degree|must\\s+have\\s+graduated|graduated\\s+in\\s+(2022|2023|2024|2025|2026)|national\\s+apprenticeship\\s+training\\s+scheme)\\b",
             Pattern.CASE_INSENSITIVE
     );
 
@@ -84,23 +99,49 @@ public class JobMatchingService {
         return INDIA_LOCATION_PATTERN.matcher(location).find();
     }
 
-    public boolean isInternOr2027Eligible(JobOpportunity job) {
-        String title = nonNull(job.getTitle());
-        String desc = nonNull(job.getDescriptionSnippet());
-        if (SENIOR_OR_EXPERIENCED_PATTERN.matcher(title).find()) {
+    public boolean isCandidateTitle(String title) {
+        if (title == null || title.isBlank()) return false;
+        if (SENIOR_OR_EXPERIENCED_PATTERN.matcher(title).find()) return false;
+        return INTERN_OR_2027_PATTERN.matcher(title).find();
+    }
+
+    public boolean evaluate2027OrPursuingEligibility(String title, String fullDesc, JobType jobType) {
+        String safeTitle = nonNull(title);
+        String safeDesc = nonNull(fullDesc);
+        String combined = safeTitle + " " + safeDesc;
+
+        if (SENIOR_OR_EXPERIENCED_PATTERN.matcher(safeTitle).find()) {
             return false;
         }
-        String combined = title + " " + desc;
+        if (NON_TECH_NOISE_PATTERN.matcher(combined).find()) {
+            return false;
+        }
+
         boolean mentions2027 = YEAR_2027_PATTERN.matcher(combined).find();
-        if (!mentions2027 && (PAST_BATCH_TITLE_PATTERN.matcher(title).find() || PAST_BATCH_DESC_PATTERN.matcher(desc).find())) {
+        boolean mentionsPursuing = PURSUING_OR_FINAL_YEAR_PATTERN.matcher(combined).find();
+        boolean mentionsPastBatch = PAST_BATCH_TITLE_PATTERN.matcher(safeTitle).find()
+                || PAST_BATCH_DESC_PATTERN.matcher(safeDesc).find();
+        boolean alreadyGraduatedOnly = ALREADY_GRADUATED_PATTERN.matcher(combined).find();
+
+        // Reject 2024/2025/2026-only passout or already-graduated roles unless 2027 or pursuing is explicitly stated
+        if (mentionsPastBatch && !mentions2027) {
             return false;
         }
-        if (job.getJobType() == JobType.INTERNSHIP
-                || job.getJobType() == JobType.APPRENTICE
-                || job.getJobType() == JobType.NEW_GRAD) {
+        if (alreadyGraduatedOnly && !mentions2027 && !mentionsPursuing) {
+            return false;
+        }
+
+        if (jobType == JobType.INTERNSHIP || jobType == JobType.APPRENTICE || jobType == JobType.NEW_GRAD) {
             return true;
         }
-        return INTERN_OR_2027_PATTERN.matcher(title).find() || mentions2027;
+        return INTERN_OR_2027_PATTERN.matcher(safeTitle).find() || mentions2027;
+    }
+
+    public boolean isInternOr2027Eligible(JobOpportunity job) {
+        if (!job.isBatch2027Eligible()) {
+            return false;
+        }
+        return evaluate2027OrPursuingEligibility(job.getTitle(), job.getDescriptionSnippet(), job.getJobType());
     }
 
     public void reclassifyJobType(JobOpportunity job) {
@@ -136,13 +177,18 @@ public class JobMatchingService {
         job.setLastSeenAt(Instant.now());
         job.setDedupKey(computeDedupKey(job.getCompany(), job.getTitle(), job.getApplyUrl()));
 
-        String combined = (job.getTitle() + " " + job.getLocation() + " " + nonNull(job.getDescriptionSnippet())).toLowerCase(Locale.ROOT);
+        String fullText = (raw.fullDescription() != null && !raw.fullDescription().isBlank())
+                ? raw.fullDescription()
+                : nonNull(raw.descriptionSnippet());
+        String combined = (job.getTitle() + " " + job.getLocation() + " " + fullText).toLowerCase(Locale.ROOT);
+
         job.setJobType(detectJobType(job.getTitle().toLowerCase(Locale.ROOT)));
         job.setWorkMode(detectWorkMode(combined));
         job.setSkills(truncate(extractSkills(combined, raw.skills()), 580));
-        job.setEligibility(truncate(detectEligibility(combined, raw.eligibility(), job.getJobType(), settings), 380));
+        job.setBatch2027Eligible(evaluate2027OrPursuingEligibility(job.getTitle(), fullText, job.getJobType()));
+        job.setEligibility(truncate(detectEligibility(job.getTitle() + " " + fullText, raw.eligibility(), job.getJobType(), settings), 380));
 
-        scoreRelevance(job, combined, settings);
+        scoreRelevance(job, combined);
         return job;
     }
 
@@ -187,23 +233,26 @@ public class JobMatchingService {
         return String.join(", ", matched);
     }
 
-    private String detectEligibility(String combined, String rawEligibility, JobType type, RadarSettings settings) {
+    private String detectEligibility(String fullText, String rawEligibility, JobType type, RadarSettings settings) {
         if (rawEligibility != null && !rawEligibility.isBlank()) {
             return rawEligibility;
         }
         String gradYear = String.valueOf(settings != null ? settings.getTargetGraduationYear() : 2027);
-        if (combined.contains(gradYear)) {
-            return "Class of " + gradYear + " mentioned — verify official listing";
+        if (YEAR_2027_PATTERN.matcher(fullText).find()) {
+            return "Verified in JD: Class of " + gradYear + " eligible";
+        }
+        if (PURSUING_OR_FINAL_YEAR_PATTERN.matcher(fullText).find()) {
+            return "Verified in JD: Currently pursuing / enrolled student";
         }
         return switch (type) {
-            case INTERNSHIP -> "Student / Internship — verify graduation year (" + gradYear + ")";
+            case INTERNSHIP -> "Student / Intern — no batch year stated in JD";
             case NEW_GRAD -> "New Grad / Entry-Level — verify " + gradYear + " passout eligibility";
             case APPRENTICE -> "Apprenticeship — verify degree & " + gradYear + " batch eligibility";
             case FULL_TIME -> "Verify experience requirement on official portal";
         };
     }
 
-    private void scoreRelevance(JobOpportunity job, String combined, RadarSettings settings) {
+    private void scoreRelevance(JobOpportunity job, String combined) {
         int score = 0;
         List<String> reasons = new ArrayList<>();
 

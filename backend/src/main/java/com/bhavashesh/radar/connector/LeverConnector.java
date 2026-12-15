@@ -53,10 +53,8 @@ public class LeverConnector implements JobSourceConnector {
             String externalId = job.path("id").asText("");
             String location = job.path("categories").path("location").asText("Unspecified").trim();
             String commitment = job.path("categories").path("commitment").asText("").trim();
-            String snippet = job.path("descriptionPlain").asText("").trim();
-            if (snippet.length() > 500) {
-                snippet = snippet.substring(0, 497) + "...";
-            }
+            String fullText = job.path("descriptionPlain").asText("").trim();
+            String snippet = fullText.length() > 500 ? fullText.substring(0, 497) + "..." : fullText;
             long createdMs = job.path("createdAt").asLong(0);
             Instant postedAt = createdMs > 0 ? Instant.ofEpochMilli(createdMs) : null;
 
@@ -73,7 +71,8 @@ public class LeverConnector implements JobSourceConnector {
                     source.getCompanyName() + " (Lever)",
                     applyUrl,
                     postedAt,
-                    null
+                    null,
+                    fullText
             ));
         }
         return results;

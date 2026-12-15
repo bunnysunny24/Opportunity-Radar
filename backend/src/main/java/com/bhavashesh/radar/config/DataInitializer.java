@@ -55,23 +55,18 @@ public class DataInitializer implements CommandLineRunner {
             return settingsRepo.save(s);
         });
 
-        // Reclassify jobType on existing NEW listings and clean up non-India / 2025-2026 / out-of-scope NEW listings
+        // Reclassify jobType and purge unverified legacy or out-of-scope NEW listings so full-JD 2027 verification runs cleanly
         if (settings.isIndiaOnly() || settings.isInternAnd2027Only()) {
             List<JobOpportunity> allNew = jobRepo.findAll().stream()
                     .filter(j -> j.getStatus() == JobStatus.NEW && j.getSourceType() != SourceType.MANUAL)
                     .toList();
             allNew.forEach(matchingService::reclassifyJobType);
-            List<JobOpportunity> outOfScope = allNew.stream()
-                    .filter(j -> !matchingService.passesScopeFilter(j, settings))
+            List<JobOpportunity> toDelete = allNew.stream()
+                    .filter(j -> !matchingService.passesScopeFilter(j, settings)
+                            || (j.getEligibility() != null && !j.getEligibility().startsWith("Verified in JD:") && !j.getEligibility().contains("no batch year stated")))
                     .toList();
-            List<JobOpportunity> inScope = allNew.stream()
-                    .filter(j -> matchingService.passesScopeFilter(j, settings))
-                    .toList();
-            if (!inScope.isEmpty()) {
-                jobRepo.saveAll(inScope);
-            }
-            if (!outOfScope.isEmpty()) {
-                jobRepo.deleteAll(outOfScope);
+            if (!toDelete.isEmpty()) {
+                jobRepo.deleteAll(toDelete);
             }
         }
 
