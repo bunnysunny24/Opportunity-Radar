@@ -105,6 +105,21 @@ public class DataInitializer implements CommandLineRunner {
                 gh("Pinterest", "TECH", "pinterest"),
                 gh("Lyft", "TECH", "lyft"),
                 gh("Coursera", "TECH", "coursera"),
+                gh("Celonis", "TECH", "celonis"),
+                gh("Toast", "FINTECH", "toast"),
+                gh("Samsara", "TECH", "samsara"),
+                gh("Brex", "FINTECH", "brex"),
+                gh("Affirm", "FINTECH", "affirm"),
+                gh("Robinhood", "FINTECH", "robinhood"),
+                gh("Reddit", "TECH", "reddit"),
+                gh("Scale AI", "TECH", "scaleai"),
+                gh("Klaviyo", "TECH", "klaviyo"),
+                gh("Asana", "TECH", "asana"),
+                gh("Instacart", "TECH", "instacart"),
+                gh("Gusto", "FINTECH", "gusto"),
+                gh("Vercel", "TECH", "vercel"),
+                gh("Anthropic", "TECH", "anthropic"),
+                gh("Waymo", "TECH", "waymo"),
                 // Workday (verified 200 OK with India portals)
                 workday("Target", "ENTERPRISE", "https://target.wd5.myworkdayjobs.com/wday/cxs/target/targetcareers/jobs"),
                 workday("Philips", "ENTERPRISE", "https://philips.wd3.myworkdayjobs.com/wday/cxs/philips/jobs-and-careers/jobs"),
@@ -118,7 +133,20 @@ public class DataInitializer implements CommandLineRunner {
                 workday("Mastercard", "FINTECH", "https://mastercard.wd1.myworkdayjobs.com/wday/cxs/mastercard/CorporateCareers/jobs"),
                 workday("Cisco", "TECH", "https://cisco.wd5.myworkdayjobs.com/wday/cxs/cisco/Cisco_Careers/jobs"),
                 workday("Thales", "ENTERPRISE", "https://thales.wd3.myworkdayjobs.com/wday/cxs/thales/Careers/jobs"),
-                workday("Rolls-Royce", "ENTERPRISE", "https://rollsroyce.wd3.myworkdayjobs.com/wday/cxs/rollsroyce/professional/jobs")
+                workday("Rolls-Royce", "ENTERPRISE", "https://rollsroyce.wd3.myworkdayjobs.com/wday/cxs/rollsroyce/professional/jobs"),
+                workday("Citi", "FINTECH", "https://citi.wd5.myworkdayjobs.com/wday/cxs/citi/2/jobs"),
+                workday("Deutsche Bank", "FINTECH", "https://db.wd3.myworkdayjobs.com/wday/cxs/db/DBWebsite/jobs"),
+                workday("Morgan Stanley", "FINTECH", "https://ms.wd5.myworkdayjobs.com/wday/cxs/ms/External/jobs"),
+                workday("BlackRock", "FINTECH", "https://blackrock.wd1.myworkdayjobs.com/wday/cxs/blackrock/BlackRock_Professional/jobs"),
+                workday("Fidelity", "FINTECH", "https://fmr.wd1.myworkdayjobs.com/wday/cxs/fmr/FidelityCareers/jobs"),
+                workday("Intel", "TECH", "https://intel.wd1.myworkdayjobs.com/wday/cxs/intel/External/jobs"),
+                workday("Cadence", "TECH", "https://cadence.wd1.myworkdayjobs.com/wday/cxs/cadence/External_Careers/jobs"),
+                workday("Micron", "TECH", "https://micron.wd1.myworkdayjobs.com/wday/cxs/micron/External/jobs"),
+                workday("Broadcom", "TECH", "https://broadcom.wd1.myworkdayjobs.com/wday/cxs/broadcom/External_Career/jobs"),
+                workday("eBay", "TECH", "https://ebay.wd5.myworkdayjobs.com/wday/cxs/ebay/apply/jobs"),
+                workday("Workday", "TECH", "https://workday.wd5.myworkdayjobs.com/wday/cxs/workday/Workday/jobs"),
+                workday("Autodesk", "TECH", "https://autodesk.wd1.myworkdayjobs.com/wday/cxs/autodesk/Ext/jobs"),
+                workday("Boeing", "ENTERPRISE", "https://boeing.wd1.myworkdayjobs.com/wday/cxs/boeing/EXTERNAL_CAREERS/jobs")
         );
 
         Set<String> existingNames = sourceRepo.findAll().stream()
