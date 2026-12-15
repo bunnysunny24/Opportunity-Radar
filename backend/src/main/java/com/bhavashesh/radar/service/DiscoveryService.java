@@ -11,8 +11,12 @@ import org.springframework.stereotype.Service;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 @Service
@@ -80,20 +84,45 @@ public class DiscoveryService {
             RadarSettings settings = settingsRepo.findById(1L).orElseGet(RadarSettings::new);
             List<MonitoredSource> sources = sourceRepo.findByEnabledTrue();
 
-            for (MonitoredSource source : sources) {
-                sourcesChecked++;
-                try {
-                    JobSourceConnector connector = findConnector(source.getConnectorType());
-                    if (connector == null) {
-                        source.setLastStatus("SKIPPED");
-                        source.setLastError("No connector registered for " + source.getConnectorType());
-                        sourceRepo.save(source);
-                        continue;
-                    }
+            record FetchOutcome(MonitoredSource source, List<DiscoveredJob> jobs, String status, String error) {}
 
-                    List<DiscoveredJob> fetched = connector.fetchJobs(source);
+            ExecutorService pool = Executors.newFixedThreadPool(10);
+            List<FetchOutcome> outcomes;
+            try {
+                List<CompletableFuture<FetchOutcome>> futures = sources.stream()
+                        .map(source -> CompletableFuture.supplyAsync(() -> {
+                            JobSourceConnector connector = findConnector(source.getConnectorType());
+                            if (connector == null) {
+                                return new FetchOutcome(source, List.of(), "SKIPPED",
+                                        "No connector registered for " + source.getConnectorType());
+                            }
+                            try {
+                                List<DiscoveredJob> fetched = connector.fetchJobs(source);
+                                return new FetchOutcome(source, fetched, "OK", null);
+                            } catch (Exception ex) {
+                                return new FetchOutcome(source, List.of(), "ERROR", truncate(ex.getMessage(), 450));
+                            }
+                        }, pool))
+                        .toList();
+
+                outcomes = new ArrayList<>(futures.size());
+                for (CompletableFuture<FetchOutcome> future : futures) {
+                    outcomes.add(future.join());
+                }
+            } finally {
+                pool.shutdown();
+            }
+
+            for (FetchOutcome outcome : outcomes) {
+                sourcesChecked++;
+                MonitoredSource source = outcome.source();
+                source.setLastCheckedAt(Instant.now());
+                source.setLastStatus(outcome.status());
+                source.setLastError(outcome.error());
+
+                if ("OK".equals(outcome.status())) {
                     int addedForSource = 0;
-                    for (DiscoveredJob raw : fetched) {
+                    for (DiscoveredJob raw : outcome.jobs()) {
                         IngestResult res = ingestJob(raw, settings);
                         if (res == IngestResult.CREATED) {
                             newJobsFound++;
@@ -102,20 +131,12 @@ public class DiscoveryService {
                             duplicatesSkipped++;
                         }
                     }
-
-                    source.setLastCheckedAt(Instant.now());
-                    source.setLastStatus("OK");
-                    source.setLastError(null);
-                    source.setJobsFoundLastRun(fetched.size());
-                    sourceRepo.save(source);
-                    log.debug("Source {} checked: {} fetched, {} new", source.getCompanyName(), fetched.size(), addedForSource);
-                } catch (Exception ex) {
-                    source.setLastCheckedAt(Instant.now());
-                    source.setLastStatus("ERROR");
-                    source.setLastError(truncate(ex.getMessage(), 450));
-                    sourceRepo.save(source);
-                    log.warn("Source {} failed: {}", source.getCompanyName(), ex.getMessage());
+                    source.setJobsFoundLastRun(outcome.jobs().size());
+                    log.debug("Source {} checked: {} fetched, {} new", source.getCompanyName(), outcome.jobs().size(), addedForSource);
+                } else if ("ERROR".equals(outcome.status())) {
+                    log.warn("Source {} failed: {}", source.getCompanyName(), outcome.error());
                 }
+                sourceRepo.save(source);
             }
 
             if (settings.isGmailImapEnabled()) {
