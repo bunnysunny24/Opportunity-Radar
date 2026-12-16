@@ -83,15 +83,27 @@ public class JobMatchingService {
         }
     }
 
-    public String computeDedupKey(String company, String title, String applyUrl) {
-        String normalized = (safeLower(company) + "|" + safeLower(title).replaceAll("\\s+", " ") + "|" + normalizeUrl(applyUrl));
+    public String computeDedupKey(String company, String title, String location, String applyUrl) {
+        String cleanCompany = safeLower(company).replaceAll("[^a-z0-9]+", " ").trim();
+        String cleanTitle = safeLower(title)
+                .replaceAll("^job\\s+requisition:\\s*\\d+\\s*", "")
+                .replaceAll("[^a-z0-9]+", " ")
+                .trim();
+        String cleanLocation = safeLower(location).replaceAll("[^a-z0-9]+", " ").trim();
+        String signature = !cleanTitle.isEmpty()
+                ? cleanCompany + "|" + cleanTitle + "|" + cleanLocation
+                : cleanCompany + "|" + normalizeUrl(applyUrl);
         try {
             MessageDigest md = MessageDigest.getInstance("SHA-256");
-            byte[] digest = md.digest(normalized.getBytes(StandardCharsets.UTF_8));
+            byte[] digest = md.digest(signature.getBytes(StandardCharsets.UTF_8));
             return HexFormat.of().formatHex(digest);
         } catch (Exception e) {
-            return Integer.toHexString(normalized.hashCode());
+            return Integer.toHexString(signature.hashCode());
         }
+    }
+
+    public String computeDedupKey(String company, String title, String applyUrl) {
+        return computeDedupKey(company, title, "", applyUrl);
     }
 
     public boolean isIndiaLocation(String location) {
@@ -175,7 +187,7 @@ public class JobMatchingService {
         job.setDeadline(raw.deadline());
         job.setDiscoveredAt(Instant.now());
         job.setLastSeenAt(Instant.now());
-        job.setDedupKey(computeDedupKey(job.getCompany(), job.getTitle(), job.getApplyUrl()));
+        job.setDedupKey(computeDedupKey(job.getCompany(), job.getTitle(), job.getLocation(), job.getApplyUrl()));
 
         String fullText = (raw.fullDescription() != null && !raw.fullDescription().isBlank())
                 ? raw.fullDescription()

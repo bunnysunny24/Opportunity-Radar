@@ -85,6 +85,28 @@ public class DataInitializer implements CommandLineRunner {
                 });
                 jobRepo.saveAll(htmlSnippets);
             }
+
+            // Recompute dedupKey by company + title + location and remove any existing duplicate requisitions
+            List<JobOpportunity> remaining = jobRepo.findAllByOrderByDiscoveredAtDesc();
+            Set<String> seenKeys = new java.util.HashSet<>();
+            List<JobOpportunity> duplicates = new java.util.ArrayList<>();
+            List<JobOpportunity> updatedKeys = new java.util.ArrayList<>();
+            for (JobOpportunity j : remaining) {
+                String newKey = matchingService.computeDedupKey(j.getCompany(), j.getTitle(), j.getLocation(), j.getApplyUrl());
+                if (!seenKeys.add(newKey)) {
+                    duplicates.add(j);
+                } else if (!newKey.equals(j.getDedupKey())) {
+                    j.setDedupKey(newKey);
+                    updatedKeys.add(j);
+                }
+            }
+            if (!duplicates.isEmpty()) {
+                jobRepo.deleteAll(duplicates);
+                jobRepo.flush();
+            }
+            if (!updatedKeys.isEmpty()) {
+                jobRepo.saveAll(updatedKeys);
+            }
         }
 
         // Remove orphaned NEW_JOB notifications whose job was purged as out-of-scope

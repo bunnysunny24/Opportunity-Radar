@@ -14,12 +14,18 @@ class JobMatchingServiceTest {
     private final JobMatchingService service = new JobMatchingService();
 
     @Test
-    void deduplicatesUrlsWithDifferentTrackingParams() {
-        String key1 = service.computeDedupKey("Stripe", "Software Engineer, New Grad",
+    void deduplicatesUrlsWithDifferentTrackingParamsAndReqIds() {
+        String key1 = service.computeDedupKey("Stripe", "Software Engineer, New Grad", "Bangalore",
                 "https://boards.greenhouse.io/stripe/jobs/12345?utm_source=linkedin&gh_src=abc");
-        String key2 = service.computeDedupKey("Stripe", "Software Engineer, New Grad",
+        String key2 = service.computeDedupKey("Stripe", "Software Engineer, New Grad", "Bangalore",
                 "https://boards.greenhouse.io/stripe/jobs/12345/?ref=applynest");
         assertEquals(key1, key2);
+
+        String wd1 = service.computeDedupKey("Airbus", "Retrofit Solutions Associate Engineer - Intern", "Bangalore Area",
+                "https://ag.wd3.myworkdayjobs.com/Airbus/job/Bangalore-Area/Retrofit-Solutions-Associate-Engineer---Intern_JR10462015");
+        String wd2 = service.computeDedupKey("Airbus", "Retrofit Solutions Associate Engineer - Intern", "Bangalore Area",
+                "https://ag.wd3.myworkdayjobs.com/Airbus/job/Bangalore-Area/Retrofit-Solutions-Associate-Engineer---Intern_JR10462020");
+        assertEquals(wd1, wd2);
     }
 
     @Test

@@ -68,7 +68,10 @@ public class GoogleCareersConnector implements JobSourceConnector {
                     }
                     Matcher qm = QUAL_PATTERN.matcher(detailHtml);
                     if (qm.find()) {
-                        String qualText = Jsoup.parse(qm.group(1)).text().replaceAll("\\s+", " ").trim();
+                        String qualText = Jsoup.parse(qm.group(1)).text()
+                                .replaceFirst("^[:\\-\\s]+", "")
+                                .replaceAll("\\s+", " ")
+                                .trim();
                         if (!qualText.isBlank()) {
                             fullText = qualText.length() > 4000 ? qualText.substring(0, 4000) : qualText;
                         }
