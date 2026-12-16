@@ -5,7 +5,14 @@ import type { FeedMode, RadarSettings } from '../types';
 interface Props {
   settings: RadarSettings;
   onSave: (settings: RadarSettings) => Promise<void>;
-  onTestEmail: (email: string) => Promise<{ sent: boolean; recipient: string }>;
+  onTestEmail: (payload: {
+    email: string;
+    gmailEmail?: string;
+    gmailAppPassword?: string;
+    resendApiKey?: string;
+  }) => Promise<{ sent: boolean; recipient: string; error?: string }>;
+  onEnableAppPush: () => Promise<boolean>;
+  onTestAppPush: () => Promise<{ sentCount: number; subscriberCount: number }>;
   onTestNtfy: (serverUrl: string, topic: string) => Promise<{ sent: boolean; topic: string }>;
   onTestTelegram: (chatId: string, botToken?: string) => Promise<{ sent: boolean; chatId: string }>;
   onSyncGmail: (appPassword?: string) => Promise<{
@@ -20,6 +27,8 @@ export const SettingsView: React.FC<Props> = ({
   settings,
   onSave,
   onTestEmail,
+  onEnableAppPush,
+  onTestAppPush,
   onTestNtfy,
   onTestTelegram,
   onSyncGmail,
@@ -27,6 +36,7 @@ export const SettingsView: React.FC<Props> = ({
 }) => {
   const [form, setForm] = useState<RadarSettings>(settings);
   const [gmailAppPassword, setGmailAppPassword] = useState('');
+  const [resendApiKey, setResendApiKey] = useState('');
   const [telegramBotToken, setTelegramBotToken] = useState('');
   const [statusMsg, setStatusMsg] = useState('');
   const [saving, setSaving] = useState(false);
@@ -35,7 +45,11 @@ export const SettingsView: React.FC<Props> = ({
     e.preventDefault();
     setSaving(true);
     try {
-      await onSave(form);
+      await onSave({
+        ...form,
+        gmailAppPassword: gmailAppPassword.trim() || undefined,
+        resendApiKey: resendApiKey.trim() || undefined,
+      });
       setStatusMsg('Settings saved.');
     } finally {
       setSaving(false);
@@ -43,37 +57,58 @@ export const SettingsView: React.FC<Props> = ({
   };
 
   const handleTestEmail = async () => {
-    const res = await onTestEmail(form.alertEmail || form.gmailEmail);
+    const res = await onTestEmail({
+      email: form.alertEmail || form.gmailEmail,
+      gmailEmail: form.gmailEmail,
+      gmailAppPassword: gmailAppPassword.trim() || undefined,
+      resendApiKey: resendApiKey.trim() || undefined,
+    });
     setStatusMsg(
       res.sent
-        ? `Test email sent to ${res.recipient}`
-        : 'SMTP not configured yet. Set RADAR_GMAIL_EMAIL and RADAR_GMAIL_APP_PASSWORD in backend environment.'
+        ? `Test email sent to ${res.recipient}! Check your inbox.`
+        : `Email failed: ${res.error || 'Unknown error'}`
+    );
+  };
+
+  const handleEnableAndTestAppPush = async () => {
+    const ok = await onEnableAppPush();
+    if (!ok) {
+      setStatusMsg(
+        'Allow notifications in your browser/phone prompt (and on iPhone install the app via Share → Add to Home Screen first).'
+      );
+      return;
+    }
+    const res = await onTestAppPush();
+    setStatusMsg(
+      res.sentCount > 0
+        ? `App push sent directly to ${res.sentCount} subscribed device(s) — no third-party app needed!`
+        : `Subscribed (${res.subscriberCount} device), but push delivery returned 0.`
     );
   };
 
   const handleTestNtfy = async () => {
     if (!form.ntfyTopic.trim()) {
-      setStatusMsg('Enter a private ntfy topic name first (e.g., bhavashesh-radar-2027).');
+      setStatusMsg('Enter a private ntfy topic name first.');
       return;
     }
     const res = await onTestNtfy(form.ntfyServerUrl || 'https://ntfy.sh', form.ntfyTopic.trim());
     setStatusMsg(
       res.sent
         ? `Urgent phone push sent to ntfy topic "${res.topic}".`
-        : 'Failed to reach ntfy server. Check Server URL and topic name.'
+        : 'Failed to reach ntfy server.'
     );
   };
 
   const handleTestTelegram = async () => {
     if (!form.telegramChatId.trim()) {
-      setStatusMsg('Enter your Telegram Chat ID first (get it from @userinfobot on Telegram).');
+      setStatusMsg('Enter your Telegram Chat ID first.');
       return;
     }
     const res = await onTestTelegram(form.telegramChatId.trim(), telegramBotToken);
     setStatusMsg(
       res.sent
-        ? `Telegram instant Doze-mode push sent to chat ${res.chatId}!`
-        : 'Telegram failed. Make sure RADAR_TELEGRAM_BOT_TOKEN is set (or enter Bot Token for test) and you sent /start to your bot.'
+        ? `Telegram push sent to chat ${res.chatId}!`
+        : 'Telegram failed. Verify Bot Token and /start.'
     );
   };
 
@@ -176,7 +211,7 @@ export const SettingsView: React.FC<Props> = ({
       </div>
 
       <div className="panel">
-        <h3 style={{ marginTop: 0 }}>Notifications &amp; Gmail Sync</h3>
+        <h3 style={{ marginTop: 0 }}>App Notifications &amp; Email</h3>
 
         <label className="checkbox-row">
           <input
@@ -184,8 +219,17 @@ export const SettingsView: React.FC<Props> = ({
             checked={form.desktopPushEnabled}
             onChange={(e) => setForm({ ...form, desktopPushEnabled: e.target.checked })}
           />
-          Windows / Browser Desktop Pop-Up Notifications
+          Native App Push Notifications (directly from Opportunity Radar on Phone &amp; PC — no extra app needed)
         </label>
+
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 14 }}>
+          <button type="button" className="btn btn-primary btn-sm" onClick={handleEnableAndTestAppPush}>
+            <Smartphone size={14} /> Enable &amp; Test Phone/App Push
+          </button>
+          <button type="button" className="btn btn-sm" onClick={onTestDesktopPopup}>
+            <Bell size={14} /> Test In-App Popup
+          </button>
+        </div>
 
         <label className="checkbox-row">
           <input
@@ -205,72 +249,53 @@ export const SettingsView: React.FC<Props> = ({
           Daily 8:00 AM consolidated email digest
         </label>
 
-        <label className="checkbox-row">
-          <input
-            type="checkbox"
-            checked={form.ntfyEnabled}
-            onChange={(e) => setForm({ ...form, ntfyEnabled: e.target.checked })}
-          />
-          Phone Lock-Screen Push Alerts via ntfy (Android &amp; iOS, works 24/7)
-        </label>
-
         <div className="field">
-          <label>ntfy Private Topic Name (install ntfy app on phone &amp; subscribe to this topic)</label>
-          <input
-            className="input"
-            value={form.ntfyTopic || ''}
-            onChange={(e) => setForm({ ...form, ntfyTopic: e.target.value })}
-            placeholder="e.g., bhavashesh-radar-2027"
-          />
-        </div>
-
-        <div className="field">
-          <label>ntfy Server URL (use https://ntfy.sh for FCM Doze wake-up, or custom server)</label>
-          <input
-            className="input"
-            value={form.ntfyServerUrl || 'https://ntfy.sh'}
-            onChange={(e) => setForm({ ...form, ntfyServerUrl: e.target.value })}
-          />
-        </div>
-
-        <label className="checkbox-row">
-          <input
-            type="checkbox"
-            checked={form.telegramEnabled}
-            onChange={(e) => setForm({ ...form, telegramEnabled: e.target.checked })}
-          />
-          Telegram Bot Instant Push (wakes Android reliably in Doze mode via FCM)
-        </label>
-
-        <div className="field">
-          <label>Telegram Chat ID (message @userinfobot on Telegram to get your ID)</label>
-          <input
-            className="input"
-            value={form.telegramChatId || ''}
-            onChange={(e) => setForm({ ...form, telegramChatId: e.target.value })}
-            placeholder="e.g., 123456789"
-          />
-        </div>
-
-        <div className="field">
-          <label>Telegram Bot Token (optional for test; set RADAR_TELEGRAM_BOT_TOKEN in env for 24/7)</label>
-          <input
-            type="password"
-            className="input"
-            value={telegramBotToken}
-            onChange={(e) => setTelegramBotToken(e.target.value)}
-            placeholder="123456:ABC-DEF... from @BotFather"
-          />
-        </div>
-
-        <div className="field">
-          <label>Alert Email Address</label>
+          <label>Alert Email Address (where notifications are sent)</label>
           <input
             type="email"
             className="input"
             value={form.alertEmail}
             onChange={(e) => setForm({ ...form, alertEmail: e.target.value })}
             placeholder="your-email@gmail.com"
+          />
+        </div>
+
+        <div className="field">
+          <label>
+            Gmail Address (sender &amp; inbox sync)
+          </label>
+          <input
+            type="email"
+            className="input"
+            value={form.gmailEmail}
+            onChange={(e) => setForm({ ...form, gmailEmail: e.target.value })}
+            placeholder="your-email@gmail.com"
+          />
+        </div>
+
+        <div className="field">
+          <label>
+            Gmail 16-char App Password {form.hasGmailAppPassword ? '(Saved ✓)' : '(for Local SMTP & Inbox Sync)'}
+          </label>
+          <input
+            type="password"
+            className="input"
+            value={gmailAppPassword}
+            onChange={(e) => setGmailAppPassword(e.target.value)}
+            placeholder={form.hasGmailAppPassword ? '•••••••••••••••• (leave blank to keep)' : 'xxxx xxxx xxxx xxxx'}
+          />
+        </div>
+
+        <div className="field">
+          <label>
+            Resend API Key {form.hasResendApiKey ? '(Saved ✓)' : '(Optional HTTPS Email for Render Free where port 587 is blocked)'}
+          </label>
+          <input
+            type="password"
+            className="input"
+            value={resendApiKey}
+            onChange={(e) => setResendApiKey(e.target.value)}
+            placeholder={form.hasResendApiKey ? '•••••••••••••••• (leave blank to keep)' : 're_xxxxxxxxx from resend.com'}
           />
         </div>
 
@@ -283,71 +308,80 @@ export const SettingsView: React.FC<Props> = ({
           Enable Gmail Inbox Sync (job alerts &amp; application updates)
         </label>
 
-        <div className="field">
-          <label>Connected Gmail Address</label>
-          <input
-            type="email"
-            className="input"
-            value={form.gmailEmail}
-            onChange={(e) => setForm({ ...form, gmailEmail: e.target.value })}
-            placeholder="your-email@gmail.com"
-          />
-        </div>
-
-        <div className="field">
-          <label>One-Time Sync App Password (optional, never stored)</label>
-          <input
-            type="password"
-            className="input"
-            value={gmailAppPassword}
-            onChange={(e) => setGmailAppPassword(e.target.value)}
-            placeholder="16-char Google App Password"
-          />
-        </div>
-
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 10 }}>
           <button type="submit" className="btn btn-primary" disabled={saving}>
             <Save size={14} /> {saving ? 'Saving...' : 'Save Settings'}
-          </button>
-          <button type="button" className="btn" onClick={handleTestNtfy}>
-            <Smartphone size={14} /> Test ntfy
-          </button>
-          <button type="button" className="btn" onClick={handleTestTelegram}>
-            <Send size={14} /> Test Telegram
           </button>
           <button type="button" className="btn" onClick={handleTestEmail}>
             <Mail size={14} /> Test Email
           </button>
           <button type="button" className="btn" onClick={handleSyncGmail}>
-            <RefreshCw size={14} /> Sync Gmail Now
-          </button>
-          <button type="button" className="btn" onClick={onTestDesktopPopup}>
-            <Bell size={14} /> Test Popup
+            <RefreshCw size={14} /> Sync Gmail
           </button>
         </div>
 
         {statusMsg && (
-          <p style={{ marginTop: 12, fontSize: '0.83rem', color: '#93c5fd' }}>{statusMsg}</p>
+          <p style={{ marginTop: 12, fontSize: '0.84rem', color: '#93c5fd', fontWeight: 500 }}>
+            {statusMsg}
+          </p>
         )}
 
-        <div
-          style={{
-            marginTop: 16,
-            padding: 12,
-            borderRadius: 10,
-            background: 'rgba(59, 130, 246, 0.08)',
-            border: '1px solid rgba(59, 130, 246, 0.25)',
-            fontSize: '0.8rem',
-            color: '#cbd5e1',
-          }}
-        >
-          <strong style={{ color: '#93c5fd' }}>Get on Your Phone (24/7 Mobile App)</strong>
-          <ol style={{ margin: '6px 0 0', paddingLeft: 18 }}>
-            <li>Deploy your GitHub repo (`bunnysunny24/Opportunity-Radar`) on Render or Railway for 24/7 scanning.</li>
-            <li>Open the HTTPS URL on Android Chrome / iPhone Safari and tap <strong>Install App</strong> or <strong>Add to Home Screen</strong>.</li>
-            <li>Install the <strong>ntfy</strong> app on your phone and subscribe to your private topic above for instant lock-screen alerts.</li>
-          </ol>
-        </div>
+        <details style={{ marginTop: 14, fontSize: '0.82rem', color: 'var(--muted)' }}>
+          <summary style={{ cursor: 'pointer', color: '#cbd5e1', fontWeight: 500 }}>
+            Optional External Channels (ntfy / Telegram)
+          </summary>
+          <div style={{ marginTop: 10 }}>
+            <label className="checkbox-row">
+              <input
+                type="checkbox"
+                checked={form.ntfyEnabled}
+                onChange={(e) => setForm({ ...form, ntfyEnabled: e.target.checked })}
+              />
+              ntfy push alerts
+            </label>
+            <div className="field">
+              <label>ntfy Topic Name</label>
+              <input
+                className="input"
+                value={form.ntfyTopic || ''}
+                onChange={(e) => setForm({ ...form, ntfyTopic: e.target.value })}
+              />
+            </div>
+            <label className="checkbox-row">
+              <input
+                type="checkbox"
+                checked={form.telegramEnabled}
+                onChange={(e) => setForm({ ...form, telegramEnabled: e.target.checked })}
+              />
+              Telegram Bot push alerts
+            </label>
+            <div className="field">
+              <label>Telegram Chat ID</label>
+              <input
+                className="input"
+                value={form.telegramChatId || ''}
+                onChange={(e) => setForm({ ...form, telegramChatId: e.target.value })}
+              />
+            </div>
+            <div className="field">
+              <label>Telegram Bot Token (for test)</label>
+              <input
+                type="password"
+                className="input"
+                value={telegramBotToken}
+                onChange={(e) => setTelegramBotToken(e.target.value)}
+              />
+            </div>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button type="button" className="btn btn-sm" onClick={handleTestNtfy}>
+                Test ntfy
+              </button>
+              <button type="button" className="btn btn-sm" onClick={handleTestTelegram}>
+                <Send size={13} /> Test Telegram
+              </button>
+            </div>
+          </div>
+        </details>
       </div>
     </form>
   );

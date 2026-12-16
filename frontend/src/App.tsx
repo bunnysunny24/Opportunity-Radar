@@ -229,14 +229,51 @@ export default function App() {
     }
   };
 
+  const subscribeToNativeWebPush = useCallback(async (): Promise<boolean> => {
+    if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+      return false;
+    }
+    try {
+      const reg = await navigator.serviceWorker.ready;
+      const { publicKey } = await api.getPushPublicKey();
+      if (!publicKey) return false;
+      let existing = await reg.pushManager.getSubscription();
+      if (!existing) {
+        const padding = '='.repeat((4 - (publicKey.length % 4)) % 4);
+        const base64 = (publicKey + padding).replace(/-/g, '+').replace(/_/g, '/');
+        const raw = window.atob(base64);
+        const keyArray = new Uint8Array(raw.length);
+        for (let i = 0; i < raw.length; i++) keyArray[i] = raw.charCodeAt(i);
+        existing = await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: keyArray,
+        });
+      }
+      await api.subscribePush(existing.toJSON());
+      return true;
+    } catch {
+      return false;
+    }
+  }, []);
+
+  // Re-sync existing browser push subscription cleanly on load if permission is already granted
+  useEffect(() => {
+    if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+      subscribeToNativeWebPush().catch(() => {});
+    }
+  }, [subscribeToNativeWebPush]);
+
   const requestDesktopNotifications = async () => {
     if (typeof Notification === 'undefined') return;
     const perm = await Notification.requestPermission();
     setNotifPerm(perm);
     if (perm === 'granted') {
+      const subscribed = await subscribeToNativeWebPush();
       showDesktopPopup(
-        'Opportunity Radar Active',
-        'Desktop alerts enabled for new internships & graduate openings.'
+        'Opportunity Radar Alerts Enabled',
+        subscribed
+          ? 'This device is subscribed to direct Opportunity Radar push alerts (even when the app is closed).'
+          : 'Browser notifications enabled.'
       );
     }
   };
@@ -432,7 +469,15 @@ export default function App() {
               setSettings(await api.updateSettings(updated));
               await loadJobs();
             }}
-            onTestEmail={(email) => api.testEmail(email)}
+            onTestEmail={(payload) => api.testEmail(payload)}
+            onEnableAppPush={async () => {
+              if (typeof Notification === 'undefined') return false;
+              const perm = await Notification.requestPermission();
+              setNotifPerm(perm);
+              if (perm !== 'granted') return false;
+              return subscribeToNativeWebPush();
+            }}
+            onTestAppPush={() => api.testAppPush()}
             onTestNtfy={(serverUrl, topic) => api.testNtfy(serverUrl, topic)}
             onTestTelegram={(chatId, botToken) => api.testTelegram(chatId, botToken)}
             onSyncGmail={async (pwd) => {

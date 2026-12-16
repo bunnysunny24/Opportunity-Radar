@@ -37,7 +37,7 @@ services:
       - key: RADAR_REFRESH_INTERVAL_MS
         value: "1800000"
       - key: RADAR_NTFY_ENABLED
-        value: "true"
+        value: "false"
       - key: RADAR_NTFY_SERVER_URL
         value: https://ntfy.sh
       - key: RADAR_NTFY_TOPIC

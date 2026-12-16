@@ -124,6 +124,10 @@ export interface RadarSettings {
   alertEmail: string;
   gmailImapEnabled: boolean;
   gmailEmail: string;
+  gmailAppPassword?: string;
+  resendApiKey?: string;
+  hasGmailAppPassword?: boolean;
+  hasResendApiKey?: boolean;
   preferredLocations: string;
   preferredRoles: string;
 }

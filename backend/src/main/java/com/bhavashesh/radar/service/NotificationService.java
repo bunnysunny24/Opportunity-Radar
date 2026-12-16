@@ -11,6 +11,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.mail.javamail.JavaMailSenderImpl;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -34,10 +35,14 @@ public class NotificationService {
     private final RadarSettingsRepository settingsRepo;
     private final JavaMailSender mailSender;
     private final RestClient restClient;
+    private final WebPushService webPushService;
     private final List<SseEmitter> emitters = new CopyOnWriteArrayList<>();
 
     @Value("${spring.mail.username:}")
     private String mailUsername;
+
+    @Value("${spring.mail.password:}")
+    private String mailPassword;
 
     @Value("${radar.notifications.ntfy-enabled:false}")
     private boolean envNtfyEnabled;
@@ -68,12 +73,14 @@ public class NotificationService {
             JobOpportunityRepository jobRepo,
             RadarSettingsRepository settingsRepo,
             ObjectProvider<JavaMailSender> mailSenderProvider,
-            RestClient restClient) {
+            RestClient restClient,
+            WebPushService webPushService) {
         this.notificationRepo = notificationRepo;
         this.jobRepo = jobRepo;
         this.settingsRepo = settingsRepo;
         this.mailSender = mailSenderProvider.getIfAvailable();
         this.restClient = restClient;
+        this.webPushService = webPushService;
     }
 
     public SseEmitter subscribe() {
@@ -142,6 +149,14 @@ public class NotificationService {
             sendTelegramPush(tgText, job.getApplyUrl(), settings, null);
         }
 
+        if (settings.isDesktopPushEnabled()) {
+            webPushService.sendToAllSubscribers(
+                    title,
+                    String.format("%s · %s · %s", job.getJobType().name().replace('_', ' '), job.getLocation(), job.getSourceName()),
+                    job.getApplyUrl()
+            );
+        }
+
         NotificationEvent saved = notificationRepo.save(event);
         broadcastEvent("new_job", saved);
     }
@@ -161,9 +176,18 @@ public class NotificationService {
                     "[Opportunity Radar] Application Update: " + app.getCompany(),
                     "<h3>" + escapeHtml(app.getCompany()) + " — " + escapeHtml(app.getRoleTitle()) + "</h3>"
                             + "<p><strong>Status:</strong> " + app.getStatus() + "</p>"
-                            + "<p>" + escapeHtml(summary) + "</p>"
+                            + "<p>" + escapeHtml(summary) + "</p>",
+                    settings
             );
             event.setEmailSent(sent);
+        }
+
+        if (settings.isDesktopPushEnabled()) {
+            webPushService.sendToAllSubscribers(
+                    "App Update: " + app.getCompany() + " (" + app.getStatus() + ")",
+                    app.getRoleTitle() + " · " + summary,
+                    app.getApplyUrl()
+            );
         }
 
         if (isNtfyActive(settings)) {
@@ -221,7 +245,8 @@ public class NotificationService {
         boolean sent = sendSimpleEmail(
                 resolveAlertEmail(settings),
                 "[Opportunity Radar] Daily Digest: " + recent.size() + " new opportunities",
-                html.toString()
+                html.toString(),
+                settings
         );
 
         NotificationEvent digestEvent = new NotificationEvent();
@@ -233,12 +258,21 @@ public class NotificationService {
         notificationRepo.save(digestEvent);
     }
 
-    public boolean sendTestEmail(String targetEmail) {
-        return sendSimpleEmail(
-                targetEmail,
+    public record EmailDeliveryResult(boolean sent, String recipient, String error) {}
+
+    public EmailDeliveryResult sendTestEmailDetailed(String targetEmail, RadarSettings settings) {
+        String recipient = (targetEmail != null && !targetEmail.isBlank()) ? targetEmail.trim() : resolveAlertEmail(settings);
+        return sendEmailInternal(
+                recipient,
                 "[Opportunity Radar] Test Alert — Email Notifications Ready",
-                "<h2>Opportunity Radar is connected!</h2><p>You will receive real-time alerts here whenever a new matching internship or graduate opening is discovered.</p>"
+                "<h2>Opportunity Radar is connected!</h2><p>You will receive real-time alerts here whenever a new matching internship or graduate opening is discovered.</p>",
+                settings
         );
+    }
+
+    public boolean sendTestEmail(String targetEmail) {
+        RadarSettings settings = settingsRepo.findById(1L).orElseGet(RadarSettings::new);
+        return sendTestEmailDetailed(targetEmail, settings).sent();
     }
 
     public boolean sendTestNtfy(String serverUrl, String topic) {
@@ -388,19 +422,23 @@ public class NotificationService {
                 + (job.getDescriptionSnippet() != null ? "<p>" + escapeHtml(job.getDescriptionSnippet()) + "</p>" : "")
                 + "<p><a href=\"" + escapeHtml(job.getApplyUrl()) + "\" style=\"display:inline-block;padding:10px 18px;background:#2563eb;color:#fff;text-decoration:none;border-radius:6px\">Apply Directly</a></p>"
                 + "</div>";
-        return sendSimpleEmail(recipient, subject, html);
+        return sendSimpleEmail(recipient, subject, html, settings);
     }
 
-    private boolean sendSimpleEmail(String to, String subject, String htmlBody) {
+    private boolean sendSimpleEmail(String to, String subject, String htmlBody, RadarSettings settings) {
+        return sendEmailInternal(to, subject, htmlBody, settings).sent();
+    }
+
+    private EmailDeliveryResult sendEmailInternal(String to, String subject, String htmlBody, RadarSettings settings) {
         if (to == null || to.isBlank()) {
-            return false;
+            return new EmailDeliveryResult(false, "", "Enter an Alert Email Address in Settings first.");
         }
-        // Prefer HTTPS Resend API if configured (works on Render Free where outbound SMTP 587 is blocked)
-        if (resendApiKey != null && !resendApiKey.isBlank()) {
+        String activeResendKey = firstNonBlank(settings != null ? settings.getResendApiKey() : null, resendApiKey);
+        if (activeResendKey != null) {
             try {
                 restClient.post()
                         .uri("https://api.resend.com/emails")
-                        .header("Authorization", "Bearer " + resendApiKey.trim())
+                        .header("Authorization", "Bearer " + activeResendKey)
                         .contentType(MediaType.APPLICATION_JSON)
                         .body(Map.of(
                                 "from", resendFrom,
@@ -410,27 +448,56 @@ public class NotificationService {
                         ))
                         .retrieve()
                         .toBodilessEntity();
-                return true;
+                return new EmailDeliveryResult(true, to.trim(), "");
             } catch (Exception ex) {
                 log.warn("Resend HTTPS email failed for {}: {}", to, ex.getMessage());
+                return new EmailDeliveryResult(false, to.trim(), "Resend API error: " + ex.getMessage());
             }
         }
-        if (mailSender == null || mailUsername == null || mailUsername.isBlank()) {
-            return false;
+
+        String smtpUser = firstNonBlank(settings != null ? settings.getGmailEmail() : null, mailUsername);
+        String smtpPass = firstNonBlank(settings != null ? settings.getGmailAppPassword() : null, mailPassword);
+        if (smtpUser == null || smtpPass == null) {
+            return new EmailDeliveryResult(false, to.trim(),
+                    "Email credentials missing: enter Gmail Address + 16-char Google App Password (for local/SMTP) OR a free Resend API Key (for Render Free).");
         }
         try {
-            MimeMessage msg = mailSender.createMimeMessage();
+            JavaMailSenderImpl dynamicSender = new JavaMailSenderImpl();
+            dynamicSender.setHost("smtp.gmail.com");
+            dynamicSender.setPort(587);
+            dynamicSender.setUsername(smtpUser);
+            dynamicSender.setPassword(smtpPass.replaceAll("\\s+", ""));
+            var props = dynamicSender.getJavaMailProperties();
+            props.put("mail.smtp.auth", "true");
+            props.put("mail.smtp.starttls.enable", "true");
+            props.put("mail.smtp.connectiontimeout", "5000");
+            props.put("mail.smtp.timeout", "5000");
+            props.put("mail.smtp.writetimeout", "5000");
+
+            MimeMessage msg = dynamicSender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(msg, true, "UTF-8");
-            helper.setFrom(mailUsername);
-            helper.setTo(to);
+            helper.setFrom(smtpUser);
+            helper.setTo(to.trim());
             helper.setSubject(subject);
             helper.setText(htmlBody, true);
-            mailSender.send(msg);
-            return true;
+            dynamicSender.send(msg);
+            return new EmailDeliveryResult(true, to.trim(), "");
         } catch (Exception ex) {
             log.warn("Failed to send email alert to {}: {}", to, ex.getMessage());
-            return false;
+            String msg = ex.getMessage() == null ? "SMTP error" : ex.getMessage();
+            if (msg.contains("timed out") || msg.contains("Couldn't connect")) {
+                msg = "SMTP port 587 timed out (Render Free blocks SMTP — use a free Resend API key above for cloud email).";
+            } else if (msg.contains("535") || msg.contains("Username and Password not accepted")) {
+                msg = "Gmail rejected login (535). Use a 16-character Google App Password (myaccount.google.com/apppasswords).";
+            }
+            return new EmailDeliveryResult(false, to.trim(), msg);
         }
+    }
+
+    private String firstNonBlank(String a, String b) {
+        if (a != null && !a.isBlank()) return a.trim();
+        if (b != null && !b.isBlank()) return b.trim();
+        return null;
     }
 
     private String resolveAlertEmail(RadarSettings settings) {

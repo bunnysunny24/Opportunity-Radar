@@ -32,18 +32,35 @@ public class SettingsController {
 
     @PutMapping
     public RadarSettings update(@RequestBody RadarSettings updated) {
+        RadarSettings existing = settingsRepo.findById(1L).orElseGet(RadarSettings::new);
         updated.setId(1L);
+        if (updated.getGmailAppPassword() == null || updated.getGmailAppPassword().isBlank()) {
+            updated.setGmailAppPassword(existing.getGmailAppPassword());
+        }
+        if (updated.getResendApiKey() == null || updated.getResendApiKey().isBlank()) {
+            updated.setResendApiKey(existing.getResendApiKey());
+        }
+        updated.setVapidPublicKey(existing.getVapidPublicKey());
+        updated.setVapidPrivateKey(existing.getVapidPrivateKey());
         return settingsRepo.save(updated);
     }
 
-    public record TestEmailRequest(String email) {}
+    public record TestEmailRequest(String email, String gmailEmail, String gmailAppPassword, String resendApiKey) {}
 
     @PostMapping("/test-email")
-    public Map<String, Object> testEmail(@RequestBody TestEmailRequest req) {
+    public NotificationService.EmailDeliveryResult testEmail(@RequestBody TestEmailRequest req) {
         RadarSettings settings = get();
+        if (req.gmailEmail() != null && !req.gmailEmail().isBlank()) {
+            settings.setGmailEmail(req.gmailEmail().trim());
+        }
+        if (req.gmailAppPassword() != null && !req.gmailAppPassword().isBlank()) {
+            settings.setGmailAppPassword(req.gmailAppPassword().trim());
+        }
+        if (req.resendApiKey() != null && !req.resendApiKey().isBlank()) {
+            settings.setResendApiKey(req.resendApiKey().trim());
+        }
         String target = (req.email() != null && !req.email().isBlank()) ? req.email() : settings.getAlertEmail();
-        boolean sent = notificationService.sendTestEmail(target);
-        return Map.of("sent", sent, "recipient", target == null ? "" : target);
+        return notificationService.sendTestEmailDetailed(target, settings);
     }
 
     public record TestNtfyRequest(String serverUrl, String topic) {}

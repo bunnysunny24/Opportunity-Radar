@@ -53,7 +53,10 @@ public class GmailIntegrationService {
 
     public GmailSyncResult syncRecentEmails(RadarSettings settings, String overridePassword) {
         String email = firstNonBlank(settings.getGmailEmail(), configuredEmail);
-        String appPassword = firstNonBlank(overridePassword, configuredAppPassword);
+        String appPassword = firstNonBlank(overridePassword, firstNonBlank(settings.getGmailAppPassword(), configuredAppPassword));
+        if (appPassword != null) {
+            appPassword = appPassword.replaceAll("\\s+", "");
+        }
 
         if (!settings.isGmailImapEnabled() || email == null || appPassword == null) {
             return new GmailSyncResult(0, List.of(), 0, "Gmail IMAP disabled or credentials not configured");

@@ -130,11 +130,31 @@ export const api = {
     });
   },
 
-  testEmail(email: string): Promise<{ sent: boolean; recipient: string }> {
+  testEmail(payload: {
+    email: string;
+    gmailEmail?: string;
+    gmailAppPassword?: string;
+    resendApiKey?: string;
+  }): Promise<{ sent: boolean; recipient: string; error?: string }> {
     return request('/api/settings/test-email', {
       method: 'POST',
-      body: JSON.stringify({ email }),
+      body: JSON.stringify(payload),
     });
+  },
+
+  getPushPublicKey(): Promise<{ publicKey: string; subscriberCount: number }> {
+    return request('/api/push/public-key');
+  },
+
+  subscribePush(sub: PushSubscriptionJSON): Promise<{ subscribed: boolean; subscriberCount: number }> {
+    return request('/api/push/subscribe', {
+      method: 'POST',
+      body: JSON.stringify(sub),
+    });
+  },
+
+  testAppPush(): Promise<{ sentCount: number; subscriberCount: number }> {
+    return request('/api/push/test', { method: 'POST' });
   },
 
   testNtfy(serverUrl: string, topic: string): Promise<{ sent: boolean; topic: string }> {
