@@ -3,10 +3,12 @@ package com.bhavashesh.radar.controller;
 import com.bhavashesh.radar.connector.DiscoveredJob;
 import com.bhavashesh.radar.model.*;
 import com.bhavashesh.radar.repository.JobOpportunityRepository;
+import com.bhavashesh.radar.repository.NotificationEventRepository;
 import com.bhavashesh.radar.repository.RadarSettingsRepository;
 import com.bhavashesh.radar.repository.TrackedApplicationRepository;
 import com.bhavashesh.radar.service.DiscoveryService;
 import com.bhavashesh.radar.service.JobMatchingService;
+import jakarta.transaction.Transactional;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -23,6 +25,7 @@ public class JobController {
 
     private final JobOpportunityRepository jobRepo;
     private final TrackedApplicationRepository appRepo;
+    private final NotificationEventRepository notificationRepo;
     private final RadarSettingsRepository settingsRepo;
     private final DiscoveryService discoveryService;
     private final JobMatchingService matchingService;
@@ -30,11 +33,13 @@ public class JobController {
     public JobController(
             JobOpportunityRepository jobRepo,
             TrackedApplicationRepository appRepo,
+            NotificationEventRepository notificationRepo,
             RadarSettingsRepository settingsRepo,
             DiscoveryService discoveryService,
             JobMatchingService matchingService) {
         this.jobRepo = jobRepo;
         this.appRepo = appRepo;
+        this.notificationRepo = notificationRepo;
         this.settingsRepo = settingsRepo;
         this.discoveryService = discoveryService;
         this.matchingService = matchingService;
@@ -118,6 +123,18 @@ public class JobController {
                 appRepo.save(app);
             }
             return ResponseEntity.ok(saved);
+        }).orElse(ResponseEntity.notFound().build());
+    }
+
+    @DeleteMapping("/{id}")
+    @Transactional
+    public ResponseEntity<Void> deleteJob(@PathVariable Long id) {
+        return jobRepo.findById(id).map(job -> {
+            // Keep dedupKey as HIDDEN so future 30-min refreshes never re-add or re-alert this unwanted role
+            job.setStatus(JobStatus.HIDDEN);
+            jobRepo.save(job);
+            notificationRepo.deleteByJobId(id);
+            return ResponseEntity.noContent().<Void>build();
         }).orElse(ResponseEntity.notFound().build());
     }
 

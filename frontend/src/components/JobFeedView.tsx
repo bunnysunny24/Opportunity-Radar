@@ -3,12 +3,12 @@ import {
   Bookmark,
   CheckCircle2,
   ExternalLink,
-  EyeOff,
   Flag,
   MapPin,
   Plus,
   Search,
   Sparkles,
+  Trash2,
 } from 'lucide-react';
 import type { JobOpportunity, JobStatus } from '../types';
 
@@ -28,6 +28,7 @@ interface Props {
   sharedLink?: { title: string; url: string; description: string } | null;
   onClearSharedLink?: () => void;
   onStatusChange: (id: number, status: JobStatus) => void;
+  onDeleteJob: (id: number) => void;
   onManualAdd: (payload: {
     company: string;
     title: string;
@@ -54,6 +55,7 @@ export const JobFeedView: React.FC<Props> = ({
   sharedLink,
   onClearSharedLink,
   onStatusChange,
+  onDeleteJob,
   onManualAdd,
 }) => {
   const [showAddModal, setShowAddModal] = useState(Boolean(sharedLink));
@@ -309,10 +311,11 @@ export const JobFeedView: React.FC<Props> = ({
                 <div className="action-group">
                   <button
                     className="btn btn-sm"
-                    title="Hide irrelevant job"
-                    onClick={() => onStatusChange(job.id, 'HIDDEN')}
+                    style={{ color: '#fca5a5', borderColor: 'rgba(239, 68, 68, 0.35)' }}
+                    title="Delete role permanently (won't reappear on refresh)"
+                    onClick={() => onDeleteJob(job.id)}
                   >
-                    <EyeOff size={13} /> Hide
+                    <Trash2 size={13} /> Delete
                   </button>
                   <button
                     className="btn btn-sm"

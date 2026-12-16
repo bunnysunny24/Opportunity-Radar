@@ -401,6 +401,14 @@ export default function App() {
               }
             }}
             onStatusChange={handleJobStatus}
+            onDeleteJob={async (id) => {
+              await api.deleteJob(id);
+              await loadJobs();
+              api.getNotifications().then((n) => {
+                setNotifications(n.items);
+                setUnreadCount(n.unreadCount);
+              }).catch(() => {});
+            }}
             onManualAdd={async (payload) => {
               await api.addManualJob(payload);
               await loadJobs();

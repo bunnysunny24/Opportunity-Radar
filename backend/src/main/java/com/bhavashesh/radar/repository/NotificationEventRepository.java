@@ -8,4 +8,5 @@ public interface NotificationEventRepository extends JpaRepository<NotificationE
     List<NotificationEvent> findTop100ByOrderByCreatedAtDesc();
     long countByReadFlagFalse();
     List<NotificationEvent> findByReadFlagFalse();
+    void deleteByJobId(Long jobId);
 }

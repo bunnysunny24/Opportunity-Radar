@@ -46,6 +46,10 @@ export const api = {
     });
   },
 
+  deleteJob(id: number): Promise<void> {
+    return request(`/api/jobs/${id}`, { method: 'DELETE' });
+  },
+
   addManualJob(payload: {
     company: string;
     title: string;
