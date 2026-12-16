@@ -95,7 +95,7 @@ public class GmailIntegrationService {
                         continue;
                     }
 
-                    if (isJobAlertEmail(from, subject)) {
+                    if (isJobAlertEmail(from, subject, plainText)) {
                         jobs.addAll(extractJobsFromAlertEmail(from, subject, htmlOrText, msg.getSentDate()));
                     } else if (isApplicationStatusEmail(from, subject, plainText)) {
                         if (processApplicationEmail(from, subject, plainText, msg.getSentDate(), settings)) {
@@ -118,12 +118,14 @@ public class GmailIntegrationService {
                 || lower.contains("verification code") || lower.contains("security code");
     }
 
-    private boolean isJobAlertEmail(String from, String subject) {
-        String lower = (from + " " + subject).toLowerCase(Locale.ROOT);
-        return lower.contains("jobalerts") || lower.contains("linkedin") && lower.contains("job")
+    private boolean isJobAlertEmail(String from, String subject, String body) {
+        String lower = (from + " " + subject + " " + body).toLowerCase(Locale.ROOT);
+        return lower.contains("jobalerts") || (lower.contains("linkedin") && lower.contains("job"))
                 || lower.contains("applynest") || lower.contains("unstop")
                 || lower.contains("wellfound") || lower.contains("internshala")
-                || lower.contains("new opportunities") || lower.contains("daily career brief");
+                || lower.contains("new opportunities") || lower.contains("daily career brief")
+                || lower.contains("docs.google.com/forms") || lower.contains("forms.gle/")
+                || (lower.contains("placement") && (lower.contains("intern") || lower.contains("2027")));
     }
 
     private boolean isApplicationStatusEmail(String from, String subject, String body) {
@@ -152,25 +154,34 @@ public class GmailIntegrationService {
         for (Element a : doc.select("a[href]")) {
             String text = a.text().trim();
             String href = a.attr("href").trim();
-            if (text.length() < 5 || text.length() > 140 || !href.startsWith("http")) continue;
+            if (href.isEmpty() || !href.startsWith("http")) continue;
             String lower = text.toLowerCase(Locale.ROOT);
+            String hrefLower = href.toLowerCase(Locale.ROOT);
             if (lower.contains("unsubscribe") || lower.contains("manage") || lower.contains("view all") || lower.contains("privacy")) {
                 continue;
             }
-            if (lower.contains("intern") || lower.contains("engineer") || lower.contains("developer")
-                    || lower.contains("analyst") || lower.contains("associate") || lower.contains("sde")) {
-                String company = guessCompanyFromEmailText(text, subject);
+            boolean isGoogleForm = hrefLower.contains("docs.google.com/forms") || hrefLower.contains("forms.gle/");
+            boolean isRoleLink = text.length() >= 5 && text.length() <= 140
+                    && (lower.contains("intern") || lower.contains("engineer") || lower.contains("developer")
+                    || lower.contains("analyst") || lower.contains("associate") || lower.contains("sde")
+                    || lower.contains("2027") || lower.contains("apprentice"));
+
+            if (isGoogleForm || isRoleLink) {
+                String roleTitle = isGoogleForm && (text.length() < 5 || lower.startsWith("http"))
+                        ? (subject.isBlank() ? "Google Form Application" : subject)
+                        : text;
+                String company = guessCompanyFromEmailText(roleTitle, subject);
                 found.add(new DiscoveredJob(
                         href,
                         company,
-                        text,
-                        "See email / portal",
+                        roleTitle,
+                        "India (See email / form)",
                         null,
-                        "Verify in listing",
+                        "Verify in form / email",
                         null,
-                        redactDigits("Extracted from " + sourceLabel + ": " + subject),
+                        redactDigits("Extracted from " + (isGoogleForm ? "Google Form in Email" : sourceLabel) + ": " + subject),
                         sourceType,
-                        sourceLabel,
+                        isGoogleForm ? "Gmail Google Form" : sourceLabel,
                         href,
                         postedAt,
                         null

@@ -246,7 +246,10 @@ public class DataInitializer implements CommandLineRunner {
                 workday("KLA", "TECH", "https://kla.wd1.myworkdayjobs.com/wday/cxs/kla/Search/jobs"),
                 workday("Airbus", "ENTERPRISE", "https://ag.wd3.myworkdayjobs.com/wday/cxs/ag/Airbus/jobs"),
                 workday("CrowdStrike", "TECH", "https://crowdstrike.wd5.myworkdayjobs.com/wday/cxs/crowdstrike/crowdstrikecareers/jobs"),
-                workday("Red Hat", "TECH", "https://redhat.wd5.myworkdayjobs.com/wday/cxs/redhat/jobs/jobs")
+                workday("Red Hat", "TECH", "https://redhat.wd5.myworkdayjobs.com/wday/cxs/redhat/jobs/jobs"),
+                // Direct Company Career Portals
+                directPortal("Amazon", "TECH", SourceType.AMAZON_JOBS, "https://www.amazon.jobs/en/search.json?offset=0&result_limit=25&sort=recent&country=IND&category_type=studentprograms"),
+                directPortal("Google", "TECH", SourceType.GOOGLE_CAREERS, "https://www.google.com/about/careers/applications/jobs/results/?location=India&target_level=INTERN_AND_APPRENTICE")
         );
 
         Set<String> existingNames = sourceRepo.findAll().stream()
@@ -298,6 +301,16 @@ public class DataInitializer implements CommandLineRunner {
         s.setCompanyName(company);
         s.setCategory(category);
         s.setConnectorType(SourceType.WORKDAY);
+        s.setEndpointUrl(endpointUrl);
+        s.setEnabled(true);
+        return s;
+    }
+
+    private MonitoredSource directPortal(String company, String category, SourceType type, String endpointUrl) {
+        MonitoredSource s = new MonitoredSource();
+        s.setCompanyName(company);
+        s.setCategory(category);
+        s.setConnectorType(type);
         s.setEndpointUrl(endpointUrl);
         s.setEnabled(true);
         return s;

@@ -54,6 +54,17 @@ export default function App() {
     typeof Notification !== 'undefined' ? Notification.permission : 'default'
   );
   const [installPrompt, setInstallPrompt] = useState<Event | null>(null);
+  const [sharedLink, setSharedLink] = useState<{ title: string; url: string; description: string } | null>(() => {
+    const params = new URLSearchParams(window.location.search);
+    const shareUrl = params.get('share_url') || '';
+    const shareText = params.get('share_text') || '';
+    const shareTitle = params.get('share_title') || '';
+    const extractedUrl = shareUrl || (shareText.match(/https?:\/\/\S+/)?.[0] ?? '');
+    if (extractedUrl || shareTitle || shareText) {
+      return { title: shareTitle, url: extractedUrl, description: shareText };
+    }
+    return null;
+  });
   const [toasts, setToasts] = useState<Array<{ id: number; title: string; body: string }>>([]);
 
   useEffect(() => {
@@ -332,6 +343,13 @@ export default function App() {
             setSavedOnly={setSavedOnly}
             search={search}
             setSearch={setSearch}
+            sharedLink={sharedLink}
+            onClearSharedLink={() => {
+              setSharedLink(null);
+              if (window.location.search) {
+                window.history.replaceState({}, '', window.location.pathname);
+              }
+            }}
             onStatusChange={handleJobStatus}
             onManualAdd={async (payload) => {
               await api.addManualJob(payload);

@@ -25,6 +25,8 @@ interface Props {
   setSavedOnly: (v: boolean) => void;
   search: string;
   setSearch: (v: string) => void;
+  sharedLink?: { title: string; url: string; description: string } | null;
+  onClearSharedLink?: () => void;
   onStatusChange: (id: number, status: JobStatus) => void;
   onManualAdd: (payload: {
     company: string;
@@ -49,17 +51,28 @@ export const JobFeedView: React.FC<Props> = ({
   setSavedOnly,
   search,
   setSearch,
+  sharedLink,
+  onClearSharedLink,
   onStatusChange,
   onManualAdd,
 }) => {
-  const [showAddModal, setShowAddModal] = useState(false);
+  const [showAddModal, setShowAddModal] = useState(Boolean(sharedLink));
   const [company, setCompany] = useState('');
-  const [title, setTitle] = useState('');
+  const [title, setTitle] = useState(sharedLink?.title || '');
   const [location, setLocation] = useState('India / Remote');
-  const [applyUrl, setApplyUrl] = useState('');
+  const [applyUrl, setApplyUrl] = useState(sharedLink?.url || '');
   const [eligibility, setEligibility] = useState('2027 Batch');
-  const [description, setDescription] = useState('');
+  const [description, setDescription] = useState(sharedLink?.description || '');
   const [submitting, setSubmitting] = useState(false);
+
+  React.useEffect(() => {
+    if (sharedLink) {
+      setTitle(sharedLink.title || '');
+      setApplyUrl(sharedLink.url || '');
+      setDescription(sharedLink.description || '');
+      setShowAddModal(true);
+    }
+  }, [sharedLink]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -72,6 +85,7 @@ export const JobFeedView: React.FC<Props> = ({
       setApplyUrl('');
       setDescription('');
       setShowAddModal(false);
+      onClearSharedLink?.();
     } finally {
       setSubmitting(false);
     }
@@ -175,6 +189,8 @@ export const JobFeedView: React.FC<Props> = ({
             <option value="GREENHOUSE">Greenhouse</option>
             <option value="LEVER">Lever</option>
             <option value="WORKDAY">Workday</option>
+            <option value="AMAZON_JOBS">Amazon Jobs</option>
+            <option value="GOOGLE_CAREERS">Google Careers</option>
             <option value="CAREER_PAGE">Career Pages</option>
             <option value="LINKEDIN_ALERT">LinkedIn Alerts</option>
             <option value="GMAIL_DIGEST">Gmail Digests</option>

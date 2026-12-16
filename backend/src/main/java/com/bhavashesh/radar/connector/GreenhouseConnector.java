@@ -57,7 +57,10 @@ public class GreenhouseConnector implements JobSourceConnector {
             String location = job.path("location").path("name").asText("Unspecified").trim();
             String rawContent = job.path("content").asText("");
             String fullText = rawContent.isBlank() ? "" : Jsoup.parse(rawContent).text();
-            String snippet = fullText.length() > 500 ? fullText.substring(0, 497) + "..." : fullText;
+            if (fullText.length() > 8000) {
+                fullText = fullText.substring(0, 8000);
+            }
+            String snippet = fullText.length() > 480 ? fullText.substring(0, 477) + "..." : fullText;
 
             Instant postedAt = parseIsoInstant(job.path("first_published").asText(job.path("updated_at").asText("")));
             results.add(new DiscoveredJob(

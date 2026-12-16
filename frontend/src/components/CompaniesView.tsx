@@ -78,6 +78,8 @@ export const CompaniesView: React.FC<Props> = ({
               <option value="GREENHOUSE">Greenhouse Board</option>
               <option value="LEVER">Lever Board</option>
               <option value="WORKDAY">Workday CXS Endpoint</option>
+              <option value="AMAZON_JOBS">Amazon Jobs Search</option>
+              <option value="GOOGLE_CAREERS">Google Careers Page</option>
               <option value="CAREER_PAGE">Career Page (HTML / JSON-LD)</option>
               <option value="RSS_FEED">RSS / Atom Feed</option>
             </select>
