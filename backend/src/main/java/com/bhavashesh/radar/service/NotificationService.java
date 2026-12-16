@@ -48,6 +48,12 @@ public class NotificationService {
     @Value("${radar.notifications.ntfy-topic:}")
     private String envNtfyTopic;
 
+    @Value("${radar.notifications.resend-api-key:}")
+    private String resendApiKey;
+
+    @Value("${radar.notifications.resend-from:Opportunity Radar <onboarding@resend.dev>}")
+    private String resendFrom;
+
     @Value("${radar.notifications.telegram-enabled:false}")
     private boolean envTelegramEnabled;
 
@@ -386,7 +392,30 @@ public class NotificationService {
     }
 
     private boolean sendSimpleEmail(String to, String subject, String htmlBody) {
-        if (mailSender == null || mailUsername == null || mailUsername.isBlank() || to == null || to.isBlank()) {
+        if (to == null || to.isBlank()) {
+            return false;
+        }
+        // Prefer HTTPS Resend API if configured (works on Render Free where outbound SMTP 587 is blocked)
+        if (resendApiKey != null && !resendApiKey.isBlank()) {
+            try {
+                restClient.post()
+                        .uri("https://api.resend.com/emails")
+                        .header("Authorization", "Bearer " + resendApiKey.trim())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body(Map.of(
+                                "from", resendFrom,
+                                "to", List.of(to.trim()),
+                                "subject", subject,
+                                "html", htmlBody
+                        ))
+                        .retrieve()
+                        .toBodilessEntity();
+                return true;
+            } catch (Exception ex) {
+                log.warn("Resend HTTPS email failed for {}: {}", to, ex.getMessage());
+            }
+        }
+        if (mailSender == null || mailUsername == null || mailUsername.isBlank()) {
             return false;
         }
         try {

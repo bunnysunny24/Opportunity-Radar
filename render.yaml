@@ -56,5 +56,7 @@ services:
         sync: false
       - key: RADAR_ALERT_EMAIL
         sync: false
+      - key: RADAR_RESEND_API_KEY
+        sync: false
       - key: RADAR_GMAIL_IMAP_ENABLED
         value: "false"
