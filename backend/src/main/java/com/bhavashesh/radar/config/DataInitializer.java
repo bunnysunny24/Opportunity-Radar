@@ -4,6 +4,7 @@ import com.bhavashesh.radar.model.*;
 import com.bhavashesh.radar.repository.*;
 import com.bhavashesh.radar.service.JobMatchingService;
 import org.springframework.boot.CommandLineRunner;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
@@ -22,6 +23,7 @@ public class DataInitializer implements CommandLineRunner {
     private final JobOpportunityRepository jobRepo;
     private final NotificationEventRepository notificationRepo;
     private final JobMatchingService matchingService;
+    private final JdbcTemplate jdbcTemplate;
 
     public DataInitializer(
             RadarSettingsRepository settingsRepo,
@@ -29,17 +31,20 @@ public class DataInitializer implements CommandLineRunner {
             TrackedApplicationRepository appRepo,
             JobOpportunityRepository jobRepo,
             NotificationEventRepository notificationRepo,
-            JobMatchingService matchingService) {
+            JobMatchingService matchingService,
+            JdbcTemplate jdbcTemplate) {
         this.settingsRepo = settingsRepo;
         this.sourceRepo = sourceRepo;
         this.appRepo = appRepo;
         this.jobRepo = jobRepo;
         this.notificationRepo = notificationRepo;
         this.matchingService = matchingService;
+        this.jdbcTemplate = jdbcTemplate;
     }
 
     @Override
     public void run(String... args) {
+        widenSourceTypeColumns();
         RadarSettings settings = settingsRepo.findById(1L).orElseGet(() -> {
             RadarSettings s = new RadarSettings();
             s.setId(1L);
@@ -330,5 +335,20 @@ public class DataInitializer implements CommandLineRunner {
         a.setLastEmailAt(appliedAt);
         a.setLastUpdateNote(note);
         return a;
+    }
+
+    private void widenSourceTypeColumns() {
+        List<String> ddlStatements = List.of(
+                "ALTER TABLE monitored_sources ALTER COLUMN connector_type VARCHAR(32)",
+                "ALTER TABLE job_opportunities ALTER COLUMN source_type VARCHAR(32)",
+                "ALTER TABLE monitored_sources DROP CONSTRAINT IF EXISTS monitored_sources_connector_type_check",
+                "ALTER TABLE job_opportunities DROP CONSTRAINT IF EXISTS job_opportunities_source_type_check"
+        );
+        for (String sql : ddlStatements) {
+            try {
+                jdbcTemplate.execute(sql);
+            } catch (Exception ignored) {
+            }
+        }
     }
 }

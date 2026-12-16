@@ -18,7 +18,7 @@ public class MonitoredSource {
     private String category = "TECH";
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 32)
+    @Column(nullable = false, length = 32, columnDefinition = "varchar(32)")
     private SourceType connectorType;
 
     @Column(nullable = false, length = 1024)

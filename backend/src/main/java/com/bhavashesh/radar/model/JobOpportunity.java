@@ -54,7 +54,7 @@ public class JobOpportunity {
     private String descriptionSnippet;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 32)
+    @Column(nullable = false, length = 32, columnDefinition = "varchar(32)")
     private SourceType sourceType = SourceType.CAREER_PAGE;
 
     @Column(nullable = false, length = 180)
