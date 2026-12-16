@@ -8,8 +8,8 @@ import com.bhavashesh.radar.repository.RadarSettingsRepository;
 import com.bhavashesh.radar.repository.TrackedApplicationRepository;
 import com.bhavashesh.radar.service.DiscoveryService;
 import com.bhavashesh.radar.service.JobMatchingService;
-import jakarta.transaction.Transactional;
 import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.Instant;

@@ -402,12 +402,19 @@ export default function App() {
             }}
             onStatusChange={handleJobStatus}
             onDeleteJob={async (id) => {
-              await api.deleteJob(id);
-              await loadJobs();
-              api.getNotifications().then((n) => {
-                setNotifications(n.items);
-                setUnreadCount(n.unreadCount);
-              }).catch(() => {});
+              try {
+                await api.deleteJob(id);
+                await loadJobs();
+                api.getNotifications().then((n) => {
+                  setNotifications(n.items);
+                  setUnreadCount(n.unreadCount);
+                }).catch(() => {});
+              } catch (err) {
+                pushToast(
+                  'Could not delete listing',
+                  err instanceof Error ? err.message : 'Please try again in a few seconds.'
+                );
+              }
             }}
             onManualAdd={async (payload) => {
               await api.addManualJob(payload);

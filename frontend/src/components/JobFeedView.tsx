@@ -335,7 +335,7 @@ export const JobFeedView: React.FC<Props> = ({
         <div className="modal-backdrop" onClick={() => setShowAddModal(false)}>
           <div className="modal-card" onClick={(e) => e.stopPropagation()}>
             <h3 style={{ marginTop: 0 }}>Add Job / LinkedIn Hiring Post</h3>
-            <form onSubmit={handleSubmit}>
+            <form encType="application/x-www-form-urlencoded" onSubmit={handleSubmit}>
               <div className="field">
                 <label>Company *</label>
                 <input

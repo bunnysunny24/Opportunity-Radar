@@ -87,51 +87,56 @@ public class DiscoveryService {
 
             record FetchOutcome(MonitoredSource source, List<DiscoveredJob> jobs, String status, String error) {}
 
-            // Small bounded pool + streaming CompletionService so parsed payloads are ingested & GC'd one source at a time
-            ExecutorService pool = Executors.newFixedThreadPool(5);
+            // Bounded 2-thread pool in batches of 10 so heap stays low and user API requests remain responsive
+            ExecutorService pool = Executors.newFixedThreadPool(2);
             CompletionService<FetchOutcome> completion = new ExecutorCompletionService<>(pool);
             try {
-                for (MonitoredSource source : sources) {
-                    completion.submit(() -> {
-                        JobSourceConnector connector = findConnector(source.getConnectorType());
-                        if (connector == null) {
-                            return new FetchOutcome(source, List.of(), "SKIPPED",
-                                    "No connector registered for " + source.getConnectorType());
-                        }
-                        try {
-                            List<DiscoveredJob> fetched = connector.fetchJobs(source);
-                            return new FetchOutcome(source, fetched, "OK", null);
-                        } catch (Exception ex) {
-                            return new FetchOutcome(source, List.of(), "ERROR", truncate(ex.getMessage(), 450));
-                        }
-                    });
-                }
-
-                for (int i = 0; i < sources.size(); i++) {
-                    FetchOutcome outcome = completion.take().get();
-                    sourcesChecked++;
-                    MonitoredSource source = outcome.source();
-                    source.setLastCheckedAt(Instant.now());
-                    source.setLastStatus(outcome.status());
-                    source.setLastError(outcome.error());
-
-                    if ("OK".equals(outcome.status())) {
-                        int addedForSource = 0;
-                        for (DiscoveredJob raw : outcome.jobs()) {
-                            IngestResult res = ingestJob(raw, settings);
-                            if (res == IngestResult.CREATED) {
-                                newJobsFound++;
-                                addedForSource++;
-                            } else if (res == IngestResult.DUPLICATE) {
-                                duplicatesSkipped++;
+                int batchSize = 10;
+                for (int start = 0; start < sources.size(); start += batchSize) {
+                    int end = Math.min(start + batchSize, sources.size());
+                    List<MonitoredSource> batch = sources.subList(start, end);
+                    for (MonitoredSource source : batch) {
+                        completion.submit(() -> {
+                            JobSourceConnector connector = findConnector(source.getConnectorType());
+                            if (connector == null) {
+                                return new FetchOutcome(source, List.of(), "SKIPPED",
+                                        "No connector registered for " + source.getConnectorType());
                             }
-                        }
-                        source.setJobsFoundLastRun(outcome.jobs().size());
-                        log.debug("Source {} checked: {} fetched, {} new", source.getCompanyName(), outcome.jobs().size(), addedForSource);
-                    } else if ("ERROR".equals(outcome.status())) {
-                        log.warn("Source {} failed: {}", source.getCompanyName(), outcome.error());
+                            try {
+                                List<DiscoveredJob> fetched = connector.fetchJobs(source);
+                                return new FetchOutcome(source, fetched, "OK", null);
+                            } catch (Exception ex) {
+                                return new FetchOutcome(source, List.of(), "ERROR", truncate(ex.getMessage(), 450));
+                            }
+                        });
                     }
-                    sourceRepo.save(source);
+
+                    for (int i = 0; i < batch.size(); i++) {
+                        FetchOutcome outcome = completion.take().get();
+                        sourcesChecked++;
+                        MonitoredSource source = outcome.source();
+                        source.setLastCheckedAt(Instant.now());
+                        source.setLastStatus(outcome.status());
+                        source.setLastError(outcome.error());
+
+                        if ("OK".equals(outcome.status())) {
+                            int addedForSource = 0;
+                            for (DiscoveredJob raw : outcome.jobs()) {
+                                IngestResult res = ingestJob(raw, settings);
+                                if (res == IngestResult.CREATED) {
+                                    newJobsFound++;
+                                    addedForSource++;
+                                } else if (res == IngestResult.DUPLICATE) {
+                                    duplicatesSkipped++;
+                                }
+                            }
+                            source.setJobsFoundLastRun(outcome.jobs().size());
+                            log.debug("Source {} checked: {} fetched, {} new", source.getCompanyName(), outcome.jobs().size(), addedForSource);
+                        } else if ("ERROR".equals(outcome.status())) {
+                            log.warn("Source {} failed: {}", source.getCompanyName(), outcome.error());
+                        }
+                        sourceRepo.save(source);
+                    }
                 }
             } finally {
                 pool.shutdownNow();

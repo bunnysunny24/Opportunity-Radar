@@ -330,7 +330,7 @@ public class DataInitializer implements CommandLineRunner {
         s.setCategory(category);
         s.setConnectorType(SourceType.GREENHOUSE);
         s.setBoardToken(token);
-        s.setEndpointUrl("https://boards-api.greenhouse.io/v1/boards/" + token + "/jobs?content=true");
+        s.setEndpointUrl("https://boards-api.greenhouse.io/v1/boards/" + token + "/jobs");
         s.setEnabled(true);
         return s;
     }

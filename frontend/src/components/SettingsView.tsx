@@ -120,7 +120,7 @@ export const SettingsView: React.FC<Props> = ({
   };
 
   return (
-    <form className="grid-2" onSubmit={handleSave}>
+    <form className="grid-2" encType="application/x-www-form-urlencoded" onSubmit={handleSave}>
       <div className="panel">
         <h3 style={{ marginTop: 0 }}>Feed &amp; Discovery Preferences</h3>
 

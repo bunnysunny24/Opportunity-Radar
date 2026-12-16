@@ -68,7 +68,7 @@ export const ApplicationsView: React.FC<Props> = ({
       </div>
 
       {showForm && (
-        <form className="panel grid-2" onSubmit={submit}>
+        <form className="panel grid-2" encType="application/x-www-form-urlencoded" onSubmit={submit}>
           <div className="field">
             <label>Company *</label>
             <input className="input" value={company} onChange={(e) => setCompany(e.target.value)} required />
