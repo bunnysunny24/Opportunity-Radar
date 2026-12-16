@@ -3,6 +3,7 @@ package com.bhavashesh.radar.config;
 import com.bhavashesh.radar.model.*;
 import com.bhavashesh.radar.repository.*;
 import com.bhavashesh.radar.service.JobMatchingService;
+import org.jsoup.Jsoup;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -72,6 +73,17 @@ public class DataInitializer implements CommandLineRunner {
                     .toList();
             if (!toDelete.isEmpty()) {
                 jobRepo.deleteAll(toDelete);
+            }
+            // Strip any HTML tags in existing Greenhouse snippets
+            List<JobOpportunity> htmlSnippets = allNew.stream()
+                    .filter(j -> !toDelete.contains(j) && j.getDescriptionSnippet() != null && j.getDescriptionSnippet().contains("<"))
+                    .toList();
+            if (!htmlSnippets.isEmpty()) {
+                htmlSnippets.forEach(j -> {
+                    String clean = Jsoup.parse(j.getDescriptionSnippet()).text();
+                    j.setDescriptionSnippet(clean.length() > 480 ? clean.substring(0, 477) + "..." : clean);
+                });
+                jobRepo.saveAll(htmlSnippets);
             }
         }
 

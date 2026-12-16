@@ -56,7 +56,7 @@ public class GreenhouseConnector implements JobSourceConnector {
             String externalId = job.path("id").asText("");
             String location = job.path("location").path("name").asText("Unspecified").trim();
             String rawContent = job.path("content").asText("");
-            String fullText = rawContent.isBlank() ? "" : Jsoup.parse(rawContent).text();
+            String fullText = rawContent.isBlank() ? "" : Jsoup.parse(Jsoup.parse(rawContent).text()).text();
             if (fullText.length() > 8000) {
                 fullText = fullText.substring(0, 8000);
             }

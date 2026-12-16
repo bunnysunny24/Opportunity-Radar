@@ -11,8 +11,10 @@ import org.springframework.stereotype.Service;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -79,12 +81,14 @@ public class DiscoveryService {
 
         try {
             RadarSettings settings = settingsRepo.findById(1L).orElseGet(RadarSettings::new);
-            List<MonitoredSource> sources = sourceRepo.findByEnabledTrue();
+            List<MonitoredSource> sources = sourceRepo.findByEnabledTrue().stream()
+                    .sorted(Comparator.comparingInt(this::sourcePriority))
+                    .toList();
 
             record FetchOutcome(MonitoredSource source, List<DiscoveredJob> jobs, String status, String error) {}
 
             // Small bounded pool + streaming CompletionService so parsed payloads are ingested & GC'd one source at a time
-            ExecutorService pool = Executors.newFixedThreadPool(3);
+            ExecutorService pool = Executors.newFixedThreadPool(5);
             CompletionService<FetchOutcome> completion = new ExecutorCompletionService<>(pool);
             try {
                 for (MonitoredSource source : sources) {
@@ -194,6 +198,24 @@ public class DiscoveryService {
         JobOpportunity saved = jobRepo.save(candidate);
         notificationService.notifyNewJob(saved, settings);
         return IngestResult.CREATED;
+    }
+
+    private int sourcePriority(MonitoredSource s) {
+        if (s.getConnectorType() == SourceType.AMAZON_JOBS || s.getConnectorType() == SourceType.GOOGLE_CAREERS) {
+            return 0;
+        }
+        if (s.getConnectorType() == SourceType.WORKDAY) {
+            return 1;
+        }
+        Set<String> topIndiaTokens = Set.of(
+                "stripe", "rubrik", "databricks", "cloudflare", "celonis",
+                "inmobi", "jfrog", "netskope", "onetrust", "qualtrics",
+                "commvault", "toast", "zscaler", "mongodb", "elastic"
+        );
+        if (s.getBoardToken() != null && topIndiaTokens.contains(s.getBoardToken().toLowerCase())) {
+            return 2;
+        }
+        return 3;
     }
 
     private JobSourceConnector findConnector(SourceType type) {

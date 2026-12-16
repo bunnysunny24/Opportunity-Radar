@@ -206,6 +206,19 @@ export default function App() {
     return () => clearInterval(timer);
   }, [refreshStatus?.nextRefreshAt]);
 
+  // Live-poll feed and status every 6s while a discovery cycle is running (resilient if proxy buffers SSE)
+  useEffect(() => {
+    if (!refreshing) return;
+    const poller = setInterval(() => {
+      loadJobs().catch(() => {});
+      api.getRefreshStatus().then((stat) => {
+        setRefreshStatus(stat);
+        setRefreshing(stat.refreshing);
+      }).catch(() => {});
+    }, 6000);
+    return () => clearInterval(poller);
+  }, [refreshing, loadJobs]);
+
   const handleRefreshNow = async () => {
     setRefreshing(true);
     try {
