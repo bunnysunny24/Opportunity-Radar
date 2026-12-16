@@ -18,4 +18,4 @@ FROM eclipse-temurin:17-jre-alpine
 WORKDIR /app
 COPY --from=backend-build /backend/target/*.jar app.jar
 EXPOSE 8080
-ENTRYPOINT ["java", "-Xms64m", "-Xmx300m", "-XX:MaxMetaspaceSize=84m", "-XX:ReservedCodeCacheSize=24m", "-Xss256k", "-XX:+UseSerialGC", "-jar", "/app/app.jar"]
+ENTRYPOINT ["java", "-Xms64m", "-Xmx224m", "-XX:MaxMetaspaceSize=128m", "-XX:ReservedCodeCacheSize=24m", "-Xss256k", "-XX:+UseSerialGC", "-jar", "/app/app.jar"]
