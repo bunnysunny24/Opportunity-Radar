@@ -1,8 +1,11 @@
 package com.bhavashesh.radar;
 
+import com.bhavashesh.radar.connector.DiscoveredJob;
 import com.bhavashesh.radar.controller.JobController;
 import com.bhavashesh.radar.model.*;
 import com.bhavashesh.radar.repository.*;
+import com.bhavashesh.radar.service.GmailIntegrationService;
+import com.bhavashesh.radar.service.JobMatchingService;
 import com.bhavashesh.radar.service.WebPushService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -12,6 +15,9 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.TestExecutionListeners;
 import org.springframework.test.context.support.DependencyInjectionTestExecutionListener;
 import org.springframework.test.context.support.DirtiesContextTestExecutionListener;
+
+import java.time.Instant;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -45,12 +51,52 @@ class OpportunityRadarApplicationTests {
     @Autowired
     private WebPushService webPushService;
 
+    @Autowired
+    private GmailIntegrationService gmailService;
+
+    @Autowired
+    private JobMatchingService matchingService;
+
     @Test
     void contextLoadsAndSeedsDefaults() {
         assertTrue(settingsRepo.existsById(1L));
         assertTrue(sourceRepo.count() >= 10);
         assertTrue(appRepo.count() >= 5);
         assertFalse(webPushService.getPublicKey().isBlank());
+    }
+
+    @Test
+    void parsesLinkedInAlertEmailWithTrueCompanyAndDeduplicatesLinks() {
+        String html = """
+                <html><body>
+                <a href="https://www.linkedin.com/comm/jobs/view/4503061807/?trk=intro">Hi Bhavashesh, Citi is hiring for a Software Engineer role. This is based on your alert for intern.</a>
+                <a href="https://www.linkedin.com/comm/jobs/view/4503061807/?trk=jobcard_body">Software Engineer, New Grad (Remote)</a>
+                <a href="https://www.linkedin.com/comm/jobs/view/4503061807/?trk=job_posting">Software Engineer, New Grad (Remote) Crewlia &middot; India (Remote) Easy Apply</a>
+                <a href="https://www.linkedin.com/comm/jobs/view/4487346252/?trk=job_card">Software Engineer 1 (Java Developer) Sophos &middot; India (Remote)</a>
+                </body></html>
+                """;
+        List<DiscoveredJob> jobs = gmailService.parseJobsFromAlertHtml(
+                "jobalerts-noreply@linkedin.com",
+                "Java Developer at Citi",
+                html,
+                Instant.now());
+        assertEquals(2, jobs.size());
+
+        DiscoveredJob first = jobs.get(0);
+        assertEquals("Crewlia", first.company());
+        assertEquals("Software Engineer, New Grad (Remote)", first.title());
+        assertEquals("India (Remote)", first.location());
+        assertEquals("https://www.linkedin.com/jobs/view/4503061807/", first.applyUrl());
+
+        DiscoveredJob second = jobs.get(1);
+        assertEquals("Sophos", second.company());
+        assertEquals("Software Engineer 1 (Java Developer)", second.title());
+        assertEquals("India (Remote)", second.location());
+
+        assertEquals(
+                matchingService.computeDedupKey("Citi", "A", "India", "https://www.linkedin.com/comm/jobs/view/4503061807/?otpToken=abc"),
+                matchingService.computeDedupKey("Crewlia", "B", "India", "https://www.linkedin.com/jobs/view/4503061807/")
+        );
     }
 
     @Test

@@ -2,6 +2,7 @@ package com.bhavashesh.radar.config;
 
 import com.bhavashesh.radar.model.*;
 import com.bhavashesh.radar.repository.*;
+import com.bhavashesh.radar.service.GmailIntegrationService;
 import com.bhavashesh.radar.service.JobMatchingService;
 import org.jsoup.Jsoup;
 import org.springframework.boot.CommandLineRunner;
@@ -12,6 +13,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -61,10 +63,15 @@ public class DataInitializer implements CommandLineRunner {
             return settingsRepo.save(s);
         });
 
+        repairEmailAlertJobs();
+
         // Reclassify jobType and purge unverified legacy or out-of-scope NEW listings so full-JD 2027 verification runs cleanly
         if (settings.isIndiaOnly() || settings.isInternAnd2027Only()) {
             List<JobOpportunity> allNew = jobRepo.findAll().stream()
-                    .filter(j -> j.getStatus() == JobStatus.NEW && j.getSourceType() != SourceType.MANUAL)
+                    .filter(j -> j.getStatus() == JobStatus.NEW
+                            && j.getSourceType() != SourceType.MANUAL
+                            && j.getSourceType() != SourceType.LINKEDIN_ALERT
+                            && j.getSourceType() != SourceType.GMAIL_DIGEST)
                     .toList();
             allNew.forEach(matchingService::reclassifyJobType);
             List<JobOpportunity> toDelete = allNew.stream()
@@ -73,6 +80,7 @@ public class DataInitializer implements CommandLineRunner {
                     .toList();
             if (!toDelete.isEmpty()) {
                 jobRepo.deleteAll(toDelete);
+                jobRepo.flush();
             }
             // Strip any HTML tags in existing Greenhouse snippets
             List<JobOpportunity> htmlSnippets = allNew.stream()
@@ -86,7 +94,7 @@ public class DataInitializer implements CommandLineRunner {
                 jobRepo.saveAll(htmlSnippets);
             }
 
-            // Recompute dedupKey by company + title + location and remove any existing duplicate requisitions
+            // Recompute dedupKey by company + title + location (or LinkedIn job ID) and remove any existing duplicate requisitions
             List<JobOpportunity> remaining = jobRepo.findAllByOrderByDiscoveredAtDesc();
             Set<String> seenKeys = new java.util.HashSet<>();
             List<JobOpportunity> duplicates = new java.util.ArrayList<>();
@@ -384,6 +392,113 @@ public class DataInitializer implements CommandLineRunner {
         a.setLastEmailAt(appliedAt);
         a.setLastUpdateNote(note);
         return a;
+    }
+
+    private void repairEmailAlertJobs() {
+        List<JobOpportunity> emailJobs = jobRepo.findAllByOrderByDiscoveredAtDesc().stream()
+                .filter(j -> j.getSourceType() == SourceType.LINKEDIN_ALERT || j.getSourceType() == SourceType.GMAIL_DIGEST)
+                .toList();
+        if (emailJobs.isEmpty()) {
+            return;
+        }
+
+        List<JobOpportunity> toDelete = new java.util.ArrayList<>();
+        Map<String, List<JobOpportunity>> byLinkedInId = new java.util.LinkedHashMap<>();
+        List<JobOpportunity> nonLinkedIn = new java.util.ArrayList<>();
+
+        for (JobOpportunity job : emailJobs) {
+            String titleLower = job.getTitle() == null ? "" : job.getTitle().toLowerCase(Locale.ROOT).trim();
+            String urlLower = job.getApplyUrl() == null ? "" : job.getApplyUrl().toLowerCase(Locale.ROOT);
+            boolean isIntroOrConfirmation = titleLower.startsWith("hi ")
+                    || titleLower.contains("this is based on your alert")
+                    || titleLower.contains("is hiring for a ")
+                    || urlLower.contains("email_application_confirmation");
+            if (isIntroOrConfirmation && job.getStatus() == JobStatus.NEW) {
+                toDelete.add(job);
+                continue;
+            }
+            String liId = matchingService.extractLinkedInJobId(job.getApplyUrl());
+            if (liId != null) {
+                byLinkedInId.computeIfAbsent(liId, k -> new java.util.ArrayList<>()).add(job);
+            } else {
+                nonLinkedIn.add(job);
+            }
+        }
+
+        List<JobOpportunity> toSave = new java.util.ArrayList<>();
+
+        for (List<JobOpportunity> group : byLinkedInId.values()) {
+            // Prefer keeping any non-NEW row (HIDDEN/APPLIED/SAVED) first, then cleanest card
+            group.sort((a, b) -> {
+                int pa = a.getStatus() == JobStatus.NEW ? 1 : 0;
+                int pb = b.getStatus() == JobStatus.NEW ? 1 : 0;
+                if (pa != pb) return Integer.compare(pa, pb);
+                return Long.compare(b.getId(), a.getId());
+            });
+            JobOpportunity keeper = group.get(0);
+            String shortTitle = null;
+            String fullCardText = keeper.getTitle();
+            for (JobOpportunity item : group) {
+                String t = item.getTitle() == null ? "" : item.getTitle().trim();
+                if (t.contains("·") || t.contains("•")) {
+                    if (fullCardText == null || t.length() >= fullCardText.length()) {
+                        fullCardText = t;
+                    }
+                } else if (!t.isEmpty() && (shortTitle == null || t.length() < shortTitle.length())) {
+                    shortTitle = t;
+                }
+            }
+            GmailIntegrationService.ParsedCard parsed = GmailIntegrationService.parseLinkedInOrDigestText(
+                    shortTitle, fullCardText, keeper.getCompany(), keeper.getLocation(), null);
+
+            if (parsed.title() != null && !parsed.title().isBlank()) {
+                keeper.setTitle(parsed.title().length() > 580 ? parsed.title().substring(0, 580) : parsed.title());
+            }
+            if (parsed.company() != null && !parsed.company().isBlank()) {
+                keeper.setCompany(parsed.company().length() > 180 ? parsed.company().substring(0, 180) : parsed.company());
+            }
+            if (parsed.location() != null && !parsed.location().isBlank()) {
+                keeper.setLocation(parsed.location().length() > 950 ? parsed.location().substring(0, 950) : parsed.location());
+            }
+            keeper.setApplyUrl(matchingService.canonicalizeJobUrl(keeper.getApplyUrl()));
+            keeper.setDescriptionSnippet("LinkedIn Job Alert — " + keeper.getCompany() + " · " + keeper.getLocation());
+            keeper.setEligibility("Verify in email / portal");
+            keeper.setDedupKey(matchingService.computeDedupKey(keeper.getCompany(), keeper.getTitle(), keeper.getLocation(), keeper.getApplyUrl()));
+            matchingService.reclassifyJobType(keeper);
+            toSave.add(keeper);
+
+            for (int i = 1; i < group.size(); i++) {
+                toDelete.add(group.get(i));
+            }
+        }
+
+        for (JobOpportunity job : nonLinkedIn) {
+            GmailIntegrationService.ParsedCard parsed = GmailIntegrationService.parseLinkedInOrDigestText(
+                    job.getTitle(), job.getTitle(), job.getCompany(), job.getLocation(), null);
+            boolean changed = false;
+            if (parsed.title() != null && !parsed.title().isBlank() && !parsed.title().equals(job.getTitle())) {
+                job.setTitle(parsed.title());
+                changed = true;
+            }
+            if (parsed.company() != null && !parsed.company().isBlank() && !parsed.company().equals(job.getCompany())) {
+                job.setCompany(parsed.company());
+                job.setDescriptionSnippet("Gmail Job Alert — " + parsed.company());
+                changed = true;
+            }
+            if (changed) {
+                job.setDedupKey(matchingService.computeDedupKey(job.getCompany(), job.getTitle(), job.getLocation(), job.getApplyUrl()));
+                toSave.add(job);
+            }
+        }
+
+        if (!toDelete.isEmpty()) {
+            jobRepo.deleteAll(toDelete);
+            jobRepo.flush();
+        }
+        if (!toSave.isEmpty()) {
+            jobRepo.saveAll(toSave);
+            jobRepo.flush();
+        }
     }
 
     private void widenSourceTypeColumns() {

@@ -69,9 +69,29 @@ public class JobMatchingService {
     );
 
     private static final Pattern YEAR_2027_PATTERN = Pattern.compile("\\b2027\\b");
+    private static final Pattern LINKEDIN_JOB_ID_PATTERN = Pattern.compile("linkedin\\.com/(?:comm/)?jobs/view/(\\d+)", Pattern.CASE_INSENSITIVE);
+
+    public String extractLinkedInJobId(String url) {
+        if (url == null || url.isBlank()) return null;
+        var m = LINKEDIN_JOB_ID_PATTERN.matcher(url);
+        return m.find() ? m.group(1) : null;
+    }
+
+    public String canonicalizeJobUrl(String rawUrl) {
+        if (rawUrl == null || rawUrl.isBlank()) return "";
+        String liId = extractLinkedInJobId(rawUrl);
+        if (liId != null) {
+            return "https://www.linkedin.com/jobs/view/" + liId + "/";
+        }
+        return rawUrl.trim();
+    }
 
     public String normalizeUrl(String rawUrl) {
         if (rawUrl == null || rawUrl.isBlank()) return "";
+        String liId = extractLinkedInJobId(rawUrl);
+        if (liId != null) {
+            return "https://www.linkedin.com/jobs/view/" + liId;
+        }
         try {
             URI uri = URI.create(rawUrl.trim());
             String scheme = uri.getScheme() == null ? "https" : uri.getScheme().toLowerCase(Locale.ROOT);
@@ -84,15 +104,21 @@ public class JobMatchingService {
     }
 
     public String computeDedupKey(String company, String title, String location, String applyUrl) {
-        String cleanCompany = safeLower(company).replaceAll("[^a-z0-9]+", " ").trim();
-        String cleanTitle = safeLower(title)
-                .replaceAll("^job\\s+requisition:\\s*\\d+\\s*", "")
-                .replaceAll("[^a-z0-9]+", " ")
-                .trim();
-        String cleanLocation = safeLower(location).replaceAll("[^a-z0-9]+", " ").trim();
-        String signature = !cleanTitle.isEmpty()
-                ? cleanCompany + "|" + cleanTitle + "|" + cleanLocation
-                : cleanCompany + "|" + normalizeUrl(applyUrl);
+        String liId = extractLinkedInJobId(applyUrl);
+        String signature;
+        if (liId != null) {
+            signature = "linkedin-job|" + liId;
+        } else {
+            String cleanCompany = safeLower(company).replaceAll("[^a-z0-9]+", " ").trim();
+            String cleanTitle = safeLower(title)
+                    .replaceAll("^job\\s+requisition:\\s*\\d+\\s*", "")
+                    .replaceAll("[^a-z0-9]+", " ")
+                    .trim();
+            String cleanLocation = safeLower(location).replaceAll("[^a-z0-9]+", " ").trim();
+            signature = !cleanTitle.isEmpty()
+                    ? cleanCompany + "|" + cleanTitle + "|" + cleanLocation
+                    : cleanCompany + "|" + normalizeUrl(applyUrl);
+        }
         try {
             MessageDigest md = MessageDigest.getInstance("SHA-256");
             byte[] digest = md.digest(signature.getBytes(StandardCharsets.UTF_8));
