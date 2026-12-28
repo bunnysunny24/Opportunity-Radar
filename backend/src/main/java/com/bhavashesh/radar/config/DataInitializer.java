@@ -82,16 +82,17 @@ public class DataInitializer implements CommandLineRunner {
                 jobRepo.deleteAll(toDelete);
                 jobRepo.flush();
             }
-            // Strip any HTML tags in existing Greenhouse snippets
-            List<JobOpportunity> htmlSnippets = allNew.stream()
-                    .filter(j -> !toDelete.contains(j) && j.getDescriptionSnippet() != null && j.getDescriptionSnippet().contains("<"))
+            List<JobOpportunity> toSaveReclassified = allNew.stream()
+                    .filter(j -> !toDelete.contains(j))
                     .toList();
-            if (!htmlSnippets.isEmpty()) {
-                htmlSnippets.forEach(j -> {
-                    String clean = Jsoup.parse(j.getDescriptionSnippet()).text();
-                    j.setDescriptionSnippet(clean.length() > 480 ? clean.substring(0, 477) + "..." : clean);
+            if (!toSaveReclassified.isEmpty()) {
+                toSaveReclassified.forEach(j -> {
+                    if (j.getDescriptionSnippet() != null && j.getDescriptionSnippet().contains("<")) {
+                        String clean = Jsoup.parse(j.getDescriptionSnippet()).text();
+                        j.setDescriptionSnippet(clean.length() > 480 ? clean.substring(0, 477) + "..." : clean);
+                    }
                 });
-                jobRepo.saveAll(htmlSnippets);
+                jobRepo.saveAll(toSaveReclassified);
             }
 
             // Recompute dedupKey by company + title + location (or LinkedIn job ID) and remove any existing duplicate requisitions

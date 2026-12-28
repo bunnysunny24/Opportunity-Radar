@@ -53,6 +53,11 @@ public class JobMatchingService {
             Pattern.CASE_INSENSITIVE
     );
 
+    private static final Pattern TECH_ENGINEERING_TITLE_PATTERN = Pattern.compile(
+            "\\b(sde|software\\s+(?:engineer|developer|intern)|backend|frontend|full\\s*-?stack|devops|sre|data\\s+(?:engineer|scientist)|machine\\s+learning|cloud\\s+engineer|embedded|firmware|silicon|vlsi|hardware|cyber\\s*security)\\b",
+            Pattern.CASE_INSENSITIVE
+    );
+
     private static final List<String> HR_SKILLS = List.of(
             "Talent Acquisition", "Recruiting", "Recruitment", "People Operations", "People Support",
             "HRBP", "Onboarding", "Sourcing", "Employee Relations", "Workday", "ATS"
@@ -150,6 +155,7 @@ public class JobMatchingService {
     public boolean isHrRoleTitle(String title) {
         if (title == null || title.isBlank()) return false;
         if (SENIOR_OR_EXPERIENCED_PATTERN.matcher(title).find()) return false;
+        if (TECH_ENGINEERING_TITLE_PATTERN.matcher(title).find()) return false;
         return HR_ROLE_TITLE_PATTERN.matcher(title).find();
     }
 
@@ -205,7 +211,16 @@ public class JobMatchingService {
     }
 
     public void reclassifyJobType(JobOpportunity job) {
-        job.setJobType(detectJobType(nonNull(job.getTitle()).toLowerCase(Locale.ROOT)));
+        JobType oldType = job.getJobType();
+        JobType nextType = detectJobType(nonNull(job.getTitle()).toLowerCase(Locale.ROOT));
+        job.setJobType(nextType);
+        if (oldType != nextType) {
+            if (oldType == JobType.HR && job.getEligibility() != null && job.getEligibility().startsWith("HR ")) {
+                job.setEligibility(detectEligibility(nonNull(job.getTitle()) + " " + nonNull(job.getDescriptionSnippet()), null, nextType, null));
+            }
+            String combined = (nonNull(job.getTitle()) + " " + nonNull(job.getLocation()) + " " + nonNull(job.getDescriptionSnippet())).toLowerCase(Locale.ROOT);
+            scoreRelevance(job, combined);
+        }
     }
 
     public boolean passesScopeFilter(JobOpportunity job, RadarSettings settings) {
@@ -253,7 +268,8 @@ public class JobMatchingService {
     }
 
     private JobType detectJobType(String titleLower) {
-        if (HR_ROLE_TITLE_PATTERN.matcher(titleLower).find()) {
+        if (!TECH_ENGINEERING_TITLE_PATTERN.matcher(titleLower).find()
+                && HR_ROLE_TITLE_PATTERN.matcher(titleLower).find()) {
             return JobType.HR;
         }
         if (INTERN_TITLE_PATTERN.matcher(titleLower).find()) {

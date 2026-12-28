@@ -168,7 +168,7 @@ export const JobFeedView: React.FC<Props> = ({
               setSavedOnly(false);
             }}
           >
-            HR Roles ({stats.hrRoles ?? 0})
+            HR ({stats.hrRoles ?? 0})
           </button>
           <button
             className={`pill ${matchedOnly ? 'active' : ''}`}

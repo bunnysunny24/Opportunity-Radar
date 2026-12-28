@@ -155,5 +155,14 @@ class JobMatchingServiceTest {
                 Instant.now(), null), settings);
         assertFalse(service.isCandidateTitle(seniorHr.getTitle()));
         assertFalse(service.passesScopeFilter(seniorHr, settings));
+
+        // Tech roles with recruiting org suffix (e.g. "Amazon University Talent Acquisition") must stay INTERNSHIP, not HR
+        JobOpportunity amazonSde = service.toOpportunity(new DiscoveredJob(
+                "13", "Amazon", "SDE I Intern, Amazon University Talent Acquisition", "Bengaluru, India",
+                null, null, null, "Build Java distributed backend systems.",
+                SourceType.AMAZON_JOBS, "Amazon Jobs", "https://www.amazon.jobs/en/jobs/10627794",
+                Instant.now(), null), settings);
+        assertEquals(JobType.INTERNSHIP, amazonSde.getJobType());
+        assertTrue(amazonSde.isRelevantForUser());
     }
 }
