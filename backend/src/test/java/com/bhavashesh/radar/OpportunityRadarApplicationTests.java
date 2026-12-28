@@ -127,4 +127,31 @@ class OpportunityRadarApplicationTests {
         ResponseEntity<Void> missing = jobController.deleteJob(9999999L);
         assertEquals(HttpStatus.NOT_FOUND, missing.getStatusCode());
     }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void separatesHrRolesFromAllTab() {
+        RadarSettings settings = settingsRepo.findById(1L).orElseThrow();
+        JobOpportunity techJob = matchingService.toOpportunity(new DiscoveredJob(
+                "tech-hr-test-1", "Stripe", "Software Engineer Intern", "Bengaluru, India",
+                null, null, null, "Currently pursuing B.Tech.",
+                SourceType.GREENHOUSE, "Stripe (Greenhouse)", "https://example.com/tech",
+                Instant.now(), null), settings);
+        JobOpportunity hrJob = matchingService.toOpportunity(new DiscoveredJob(
+                "tech-hr-test-2", "Stripe", "People Support Associate", "Bengaluru, India",
+                null, null, null, "Coordinate recruiting interviews.",
+                SourceType.GREENHOUSE, "Stripe (Greenhouse)", "https://example.com/hr",
+                Instant.now(), null), settings);
+        jobRepo.saveAll(List.of(techJob, hrJob));
+
+        var allRes = jobController.listJobs(null, null, null, false, null, false);
+        List<JobOpportunity> allItems = (List<JobOpportunity>) allRes.get("items");
+        assertTrue(allItems.stream().anyMatch(j -> "Software Engineer Intern".equals(j.getTitle())));
+        assertFalse(allItems.stream().anyMatch(j -> j.getJobType() == JobType.HR));
+
+        var hrRes = jobController.listJobs(JobType.HR, null, null, false, null, false);
+        List<JobOpportunity> hrItems = (List<JobOpportunity>) hrRes.get("items");
+        assertEquals(1, hrItems.size());
+        assertEquals("People Support Associate", hrItems.get(0).getTitle());
+    }
 }

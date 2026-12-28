@@ -64,7 +64,8 @@ public class JobController {
 
         List<JobOpportunity> filtered = scoped.stream()
                 .filter(j -> includeHidden || (j.getStatus() != JobStatus.HIDDEN && j.getStatus() != JobStatus.DUPLICATE && j.getStatus() != JobStatus.EXPIRED))
-                .filter(j -> type == null || j.getJobType() == type)
+                // Keep HR roles separated inside the HR tab instead of mixing them into the All feed
+                .filter(j -> type != null ? j.getJobType() == type : (includeHidden || status == JobStatus.SAVED || j.getJobType() != JobType.HR))
                 .filter(j -> source == null || j.getSourceType() == source)
                 .filter(j -> status == null || j.getStatus() == status)
                 .filter(j -> !matchedOnly || j.isRelevantForUser())
@@ -85,8 +86,8 @@ public class JobController {
         }
 
         Instant todayStart = Instant.now().minus(24, ChronoUnit.HOURS);
-        long visibleCount = scoped.stream().filter(j -> j.getStatus() != JobStatus.HIDDEN && j.getStatus() != JobStatus.DUPLICATE && j.getStatus() != JobStatus.EXPIRED).count();
-        long newToday = scoped.stream().filter(j -> j.getStatus() != JobStatus.HIDDEN && j.getStatus() != JobStatus.DUPLICATE && j.getStatus() != JobStatus.EXPIRED && j.getDiscoveredAt().isAfter(todayStart)).count();
+        long visibleCount = scoped.stream().filter(j -> j.getJobType() != JobType.HR && j.getStatus() != JobStatus.HIDDEN && j.getStatus() != JobStatus.DUPLICATE && j.getStatus() != JobStatus.EXPIRED).count();
+        long newToday = scoped.stream().filter(j -> j.getJobType() != JobType.HR && j.getStatus() != JobStatus.HIDDEN && j.getStatus() != JobStatus.DUPLICATE && j.getStatus() != JobStatus.EXPIRED && j.getDiscoveredAt().isAfter(todayStart)).count();
         long internships = scoped.stream().filter(j -> j.getJobType() == JobType.INTERNSHIP && j.getStatus() != JobStatus.HIDDEN && j.getStatus() != JobStatus.DUPLICATE && j.getStatus() != JobStatus.EXPIRED).count();
         long hrRoles = scoped.stream().filter(j -> j.getJobType() == JobType.HR && j.getStatus() != JobStatus.HIDDEN && j.getStatus() != JobStatus.DUPLICATE && j.getStatus() != JobStatus.EXPIRED).count();
         long matchedCount = scoped.stream().filter(j -> j.isRelevantForUser() && j.getStatus() != JobStatus.HIDDEN && j.getStatus() != JobStatus.DUPLICATE && j.getStatus() != JobStatus.EXPIRED).count();
