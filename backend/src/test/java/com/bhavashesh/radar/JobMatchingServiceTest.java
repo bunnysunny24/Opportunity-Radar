@@ -124,4 +124,36 @@ class JobMatchingServiceTest {
         assertTrue(service.passesScopeFilter(pursuingStudent, settings));
         assertTrue(pursuingStudent.getEligibility().contains("Currently pursuing"));
     }
+
+    @Test
+    void classifiesHrRolesSeparatelyForIndiaHrTab() {
+        RadarSettings settings = new RadarSettings();
+
+        JobOpportunity hrIntern = service.toOpportunity(new DiscoveredJob(
+                "10", "Stripe", "People Support Associate (Recruitment Coordination)", "Bengaluru, India",
+                null, null, null, "Coordinate recruiting interviews and onboarding.",
+                SourceType.GREENHOUSE, "Stripe (Greenhouse)", "https://boards.greenhouse.io/stripe/jobs/10",
+                Instant.now(), null), settings);
+        assertEquals(JobType.HR, hrIntern.getJobType());
+        assertTrue(service.isCandidateTitle(hrIntern.getTitle()));
+        assertTrue(service.passesScopeFilter(hrIntern, settings));
+        assertFalse(hrIntern.isRelevantForUser());
+
+        JobOpportunity assocRecruiter = service.toOpportunity(new DiscoveredJob(
+                "11", "MongoDB", "Associate Recruiter", "Gurugram, India",
+                null, null, null, "Talent acquisition and sourcing for campus recruiting.",
+                SourceType.GREENHOUSE, "MongoDB (Greenhouse)", "https://boards.greenhouse.io/mongodb/jobs/11",
+                Instant.now(), null), settings);
+        assertEquals(JobType.HR, assocRecruiter.getJobType());
+        assertTrue(service.passesScopeFilter(assocRecruiter, settings));
+        assertTrue(assocRecruiter.getSkills().contains("Talent Acquisition"));
+
+        JobOpportunity seniorHr = service.toOpportunity(new DiscoveredJob(
+                "12", "MongoDB", "Senior Recruiter", "Gurugram, India",
+                null, null, null, "5+ years recruiting experience.",
+                SourceType.GREENHOUSE, "MongoDB (Greenhouse)", "https://boards.greenhouse.io/mongodb/jobs/12",
+                Instant.now(), null), settings);
+        assertFalse(service.isCandidateTitle(seniorHr.getTitle()));
+        assertFalse(service.passesScopeFilter(seniorHr, settings));
+    }
 }

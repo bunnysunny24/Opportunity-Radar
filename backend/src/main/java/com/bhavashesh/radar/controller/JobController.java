@@ -80,15 +80,16 @@ public class JobController {
                     .sorted(Comparator.comparingInt(JobOpportunity::getMatchScore).reversed()
                             .thenComparing(JobOpportunity::getDiscoveredAt).reversed())
                     .toList();
-        } else if (!matchedOnly && settings.getFeedMode() == FeedMode.MATCHED_ONLY) {
+        } else if (!matchedOnly && type != JobType.HR && settings.getFeedMode() == FeedMode.MATCHED_ONLY) {
             filtered = filtered.stream().filter(JobOpportunity::isRelevantForUser).toList();
         }
 
         Instant todayStart = Instant.now().minus(24, ChronoUnit.HOURS);
-        long visibleCount = scoped.stream().filter(j -> j.getStatus() != JobStatus.HIDDEN && j.getStatus() != JobStatus.DUPLICATE).count();
-        long newToday = scoped.stream().filter(j -> j.getDiscoveredAt().isAfter(todayStart)).count();
-        long internships = scoped.stream().filter(j -> j.getJobType() == JobType.INTERNSHIP && j.getStatus() != JobStatus.HIDDEN).count();
-        long matchedCount = scoped.stream().filter(j -> j.isRelevantForUser() && j.getStatus() != JobStatus.HIDDEN).count();
+        long visibleCount = scoped.stream().filter(j -> j.getStatus() != JobStatus.HIDDEN && j.getStatus() != JobStatus.DUPLICATE && j.getStatus() != JobStatus.EXPIRED).count();
+        long newToday = scoped.stream().filter(j -> j.getStatus() != JobStatus.HIDDEN && j.getStatus() != JobStatus.DUPLICATE && j.getStatus() != JobStatus.EXPIRED && j.getDiscoveredAt().isAfter(todayStart)).count();
+        long internships = scoped.stream().filter(j -> j.getJobType() == JobType.INTERNSHIP && j.getStatus() != JobStatus.HIDDEN && j.getStatus() != JobStatus.DUPLICATE && j.getStatus() != JobStatus.EXPIRED).count();
+        long hrRoles = scoped.stream().filter(j -> j.getJobType() == JobType.HR && j.getStatus() != JobStatus.HIDDEN && j.getStatus() != JobStatus.DUPLICATE && j.getStatus() != JobStatus.EXPIRED).count();
+        long matchedCount = scoped.stream().filter(j -> j.isRelevantForUser() && j.getStatus() != JobStatus.HIDDEN && j.getStatus() != JobStatus.DUPLICATE && j.getStatus() != JobStatus.EXPIRED).count();
 
         return Map.of(
                 "items", filtered,
@@ -96,6 +97,7 @@ public class JobController {
                         "total", visibleCount,
                         "newToday", newToday,
                         "internships", internships,
+                        "hrRoles", hrRoles,
                         "matched", matchedCount
                 )
         );

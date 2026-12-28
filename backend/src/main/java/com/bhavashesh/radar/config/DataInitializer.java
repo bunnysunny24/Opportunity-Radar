@@ -76,7 +76,7 @@ public class DataInitializer implements CommandLineRunner {
             allNew.forEach(matchingService::reclassifyJobType);
             List<JobOpportunity> toDelete = allNew.stream()
                     .filter(j -> !matchingService.passesScopeFilter(j, settings)
-                            || (j.getEligibility() != null && !j.getEligibility().startsWith("Verified in JD:") && !j.getEligibility().contains("no batch year stated")))
+                            || (j.getJobType() != JobType.HR && j.getEligibility() != null && !j.getEligibility().startsWith("Verified in JD:") && !j.getEligibility().contains("no batch year stated")))
                     .toList();
             if (!toDelete.isEmpty()) {
                 jobRepo.deleteAll(toDelete);
@@ -505,8 +505,10 @@ public class DataInitializer implements CommandLineRunner {
         List<String> ddlStatements = List.of(
                 "ALTER TABLE monitored_sources ALTER COLUMN connector_type VARCHAR(32)",
                 "ALTER TABLE job_opportunities ALTER COLUMN source_type VARCHAR(32)",
+                "ALTER TABLE job_opportunities ALTER COLUMN job_type VARCHAR(32)",
                 "ALTER TABLE monitored_sources DROP CONSTRAINT IF EXISTS monitored_sources_connector_type_check",
-                "ALTER TABLE job_opportunities DROP CONSTRAINT IF EXISTS job_opportunities_source_type_check"
+                "ALTER TABLE job_opportunities DROP CONSTRAINT IF EXISTS job_opportunities_source_type_check",
+                "ALTER TABLE job_opportunities DROP CONSTRAINT IF EXISTS job_opportunities_job_type_check"
         );
         for (String sql : ddlStatements) {
             try {

@@ -33,7 +33,7 @@ export default function App() {
   const [tab, setTab] = useState<Tab>('jobs');
   const [jobsData, setJobsData] = useState<JobListResponse>({
     items: [],
-    stats: { total: 0, newToday: 0, internships: 0, matched: 0 },
+    stats: { total: 0, newToday: 0, internships: 0, hrRoles: 0, matched: 0 },
   });
   const [applications, setApplications] = useState<TrackedApplication[]>([]);
   const [sources, setSources] = useState<MonitoredSource[]>([]);

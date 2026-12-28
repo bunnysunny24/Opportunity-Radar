@@ -1,4 +1,4 @@
-export type JobType = 'INTERNSHIP' | 'NEW_GRAD' | 'FULL_TIME' | 'APPRENTICE';
+export type JobType = 'INTERNSHIP' | 'NEW_GRAD' | 'FULL_TIME' | 'APPRENTICE' | 'HR';
 export type WorkMode = 'REMOTE' | 'HYBRID' | 'ONSITE' | 'UNKNOWN';
 export type JobStatus = 'NEW' | 'SAVED' | 'APPLIED' | 'HIDDEN' | 'EXPIRED' | 'DUPLICATE';
 export type SourceType =
@@ -56,6 +56,7 @@ export interface JobListResponse {
     total: number;
     newToday: number;
     internships: number;
+    hrRoles: number;
     matched: number;
   };
 }

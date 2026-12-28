@@ -4,5 +4,6 @@ public enum JobType {
     INTERNSHIP,
     NEW_GRAD,
     FULL_TIME,
-    APPRENTICE
+    APPRENTICE,
+    HR
 }

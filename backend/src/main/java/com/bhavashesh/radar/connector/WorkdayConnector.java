@@ -59,7 +59,7 @@ public class WorkdayConnector implements JobSourceConnector {
 
         if (indiaFacet != null) {
             Map<String, List<String>> indiaApplied = Map.of(indiaFacet.param(), List.of(indiaFacet.id()));
-            for (String queryText : List.of("intern", "graduate", "apprentice", "trainee", "")) {
+            for (String queryText : List.of("intern", "graduate", "apprentice", "trainee", "human resources", "recruiter", "")) {
                 JsonNode firstPage = postSearch(endpointUrl, indiaApplied, 20, 0, queryText);
                 collectPostings(firstPage, siteBase, cxsBase, source, true, byPath);
                 int total = firstPage != null ? firstPage.path("total").asInt(0) : 0;
@@ -70,7 +70,7 @@ public class WorkdayConnector implements JobSourceConnector {
             }
         } else {
             collectPostings(initialRoot, siteBase, cxsBase, source, false, byPath);
-            for (String queryText : List.of("india intern", "india graduate", "india apprentice", "india")) {
+            for (String queryText : List.of("india intern", "india graduate", "india apprentice", "india human resources", "india recruiter", "india")) {
                 JsonNode root = postSearch(endpointUrl, Map.of(), 20, 0, queryText);
                 collectPostings(root, siteBase, cxsBase, source, false, byPath);
             }

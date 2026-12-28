@@ -237,7 +237,7 @@ a {
 
 .stat-strip {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
   gap: 8px;
   margin-bottom: 12px;
 }
@@ -421,6 +421,12 @@ a {
   background: rgba(59, 130, 246, 0.2);
   color: #93c5fd;
   border-color: rgba(59, 130, 246, 0.38);
+}
+
+.tag-hr {
+  background: rgba(236, 72, 153, 0.18);
+  color: #f9a8d4;
+  border-color: rgba(236, 72, 153, 0.38);
 }
 
 .job-meta-row {

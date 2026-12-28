@@ -14,7 +14,7 @@ import type { JobOpportunity, JobStatus } from '../types';
 
 interface Props {
   jobs: JobOpportunity[];
-  stats: { total: number; newToday: number; internships: number; matched: number };
+  stats: { total: number; newToday: number; internships: number; hrRoles?: number; matched: number };
   filterType: string;
   setFilterType: (v: string) => void;
   filterSource: string;
@@ -109,6 +109,10 @@ export const JobFeedView: React.FC<Props> = ({
           <span>Internships</span>
         </div>
         <div className="stat-chip">
+          <strong style={{ color: '#f9a8d4' }}>{stats.hrRoles ?? 0}</strong>
+          <span>HR Roles</span>
+        </div>
+        <div className="stat-chip">
           <strong style={{ color: '#c4b5fd' }}>{stats.matched}</strong>
           <span>Best Matches</span>
         </div>
@@ -130,6 +134,7 @@ export const JobFeedView: React.FC<Props> = ({
             className={`pill ${filterType === 'INTERNSHIP' ? 'active' : ''}`}
             onClick={() => {
               setFilterType(filterType === 'INTERNSHIP' ? '' : 'INTERNSHIP');
+              setMatchedOnly(false);
               setSavedOnly(false);
             }}
           >
@@ -139,6 +144,7 @@ export const JobFeedView: React.FC<Props> = ({
             className={`pill ${filterType === 'NEW_GRAD' ? 'active' : ''}`}
             onClick={() => {
               setFilterType(filterType === 'NEW_GRAD' ? '' : 'NEW_GRAD');
+              setMatchedOnly(false);
               setSavedOnly(false);
             }}
           >
@@ -148,20 +154,39 @@ export const JobFeedView: React.FC<Props> = ({
             className={`pill ${filterType === 'APPRENTICE' ? 'active' : ''}`}
             onClick={() => {
               setFilterType(filterType === 'APPRENTICE' ? '' : 'APPRENTICE');
+              setMatchedOnly(false);
               setSavedOnly(false);
             }}
           >
             Apprentice
           </button>
           <button
+            className={`pill ${filterType === 'HR' ? 'active' : ''}`}
+            onClick={() => {
+              setFilterType(filterType === 'HR' ? '' : 'HR');
+              setMatchedOnly(false);
+              setSavedOnly(false);
+            }}
+          >
+            HR Roles ({stats.hrRoles ?? 0})
+          </button>
+          <button
             className={`pill ${matchedOnly ? 'active' : ''}`}
-            onClick={() => setMatchedOnly(!matchedOnly)}
+            onClick={() => {
+              setMatchedOnly(!matchedOnly);
+              setFilterType('');
+              setSavedOnly(false);
+            }}
           >
             2027 Best Matches ({stats.matched})
           </button>
           <button
             className={`pill ${savedOnly ? 'active' : ''}`}
-            onClick={() => setSavedOnly(!savedOnly)}
+            onClick={() => {
+              setSavedOnly(!savedOnly);
+              setFilterType('');
+              setMatchedOnly(false);
+            }}
           >
             Saved
           </button>
@@ -231,10 +256,12 @@ export const JobFeedView: React.FC<Props> = ({
                           ? 'tag-intern'
                           : job.jobType === 'NEW_GRAD' || job.jobType === 'APPRENTICE'
                           ? 'tag-grad'
+                          : job.jobType === 'HR'
+                          ? 'tag-hr'
                           : ''
                       }`}
                     >
-                      {job.jobType.replace('_', ' ')}
+                      {job.jobType === 'HR' ? 'HR ROLE' : job.jobType.replace('_', ' ')}
                     </span>
                     {job.relevantForUser && (
                       <span className="tag tag-match" title={job.matchReasons || ''}>

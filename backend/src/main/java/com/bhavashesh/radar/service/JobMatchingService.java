@@ -44,8 +44,18 @@ public class JobMatchingService {
     );
 
     private static final Pattern NON_TECH_NOISE_PATTERN = Pattern.compile(
-            "\\b(commerce\\s+graduate|mba\\s+finance|chartered\\s+accountant|b\\.com|ca\\s+inter|talent\\s+acquisition|people\\s+experience|people\\s+support|employment\\s+marketing|internal\\s+auditor|payroll|legal\\s+intern|sales\\s+intern|marketing\\s+intern|hr\\s+intern)\\b",
+            "\\b(commerce\\s+graduate|mba\\s+finance|chartered\\s+accountant|b\\.com|ca\\s+inter|employment\\s+marketing|internal\\s+auditor|payroll|legal\\s+intern|sales\\s+intern|marketing\\s+intern)\\b",
             Pattern.CASE_INSENSITIVE
+    );
+
+    private static final Pattern HR_ROLE_TITLE_PATTERN = Pattern.compile(
+            "\\b(hr|human\\s+resources?|talent\\s+acquisition|talent\\s+partner|talent\\s+mobility|recruiter|recruiting|recruitment|people\\s+ops|people\\s+operations|people\\s+partner|people\\s+support|people\\s+experience|hrbp|staffing|employer\\s+branding|campus\\s+recruiting|university\\s+recruiting)\\b",
+            Pattern.CASE_INSENSITIVE
+    );
+
+    private static final List<String> HR_SKILLS = List.of(
+            "Talent Acquisition", "Recruiting", "Recruitment", "People Operations", "People Support",
+            "HRBP", "Onboarding", "Sourcing", "Employee Relations", "Workday", "ATS"
     );
 
     private static final Pattern PAST_BATCH_TITLE_PATTERN = Pattern.compile(
@@ -137,10 +147,16 @@ public class JobMatchingService {
         return INDIA_LOCATION_PATTERN.matcher(location).find();
     }
 
+    public boolean isHrRoleTitle(String title) {
+        if (title == null || title.isBlank()) return false;
+        if (SENIOR_OR_EXPERIENCED_PATTERN.matcher(title).find()) return false;
+        return HR_ROLE_TITLE_PATTERN.matcher(title).find();
+    }
+
     public boolean isCandidateTitle(String title) {
         if (title == null || title.isBlank()) return false;
         if (SENIOR_OR_EXPERIENCED_PATTERN.matcher(title).find()) return false;
-        return INTERN_OR_2027_PATTERN.matcher(title).find();
+        return INTERN_OR_2027_PATTERN.matcher(title).find() || HR_ROLE_TITLE_PATTERN.matcher(title).find();
     }
 
     public boolean evaluate2027OrPursuingEligibility(String title, String fullDesc, JobType jobType) {
@@ -169,6 +185,9 @@ public class JobMatchingService {
             return false;
         }
 
+        if (jobType == JobType.HR) {
+            return !SENIOR_OR_EXPERIENCED_PATTERN.matcher(safeDesc).find() || INTERN_TITLE_PATTERN.matcher(safeTitle).find();
+        }
         if (jobType == JobType.INTERNSHIP || jobType == JobType.APPRENTICE || jobType == JobType.NEW_GRAD) {
             return true;
         }
@@ -176,6 +195,9 @@ public class JobMatchingService {
     }
 
     public boolean isInternOr2027Eligible(JobOpportunity job) {
+        if (job.getJobType() == JobType.HR) {
+            return !SENIOR_OR_EXPERIENCED_PATTERN.matcher(nonNull(job.getTitle())).find();
+        }
         if (!job.isBatch2027Eligible()) {
             return false;
         }
@@ -222,7 +244,7 @@ public class JobMatchingService {
 
         job.setJobType(detectJobType(job.getTitle().toLowerCase(Locale.ROOT)));
         job.setWorkMode(detectWorkMode(combined));
-        job.setSkills(truncate(extractSkills(combined, raw.skills()), 580));
+        job.setSkills(truncate(extractSkills(combined, raw.skills(), job.getJobType()), 580));
         job.setBatch2027Eligible(evaluate2027OrPursuingEligibility(job.getTitle(), fullText, job.getJobType()));
         job.setEligibility(truncate(detectEligibility(job.getTitle() + " " + fullText, raw.eligibility(), job.getJobType(), settings), 380));
 
@@ -231,6 +253,9 @@ public class JobMatchingService {
     }
 
     private JobType detectJobType(String titleLower) {
+        if (HR_ROLE_TITLE_PATTERN.matcher(titleLower).find()) {
+            return JobType.HR;
+        }
         if (INTERN_TITLE_PATTERN.matcher(titleLower).find()) {
             return JobType.INTERNSHIP;
         }
@@ -258,12 +283,13 @@ public class JobMatchingService {
         return WorkMode.UNKNOWN;
     }
 
-    private String extractSkills(String combined, String existingSkills) {
+    private String extractSkills(String combined, String existingSkills, JobType jobType) {
         List<String> matched = new ArrayList<>();
         if (existingSkills != null && !existingSkills.isBlank()) {
             matched.add(existingSkills.trim());
         }
-        for (String skill : KNOWN_SKILLS) {
+        List<String> dictionary = jobType == JobType.HR ? HR_SKILLS : KNOWN_SKILLS;
+        for (String skill : dictionary) {
             if (combined.contains(skill.toLowerCase(Locale.ROOT)) && !matched.contains(skill)) {
                 matched.add(skill);
             }
@@ -286,11 +312,32 @@ public class JobMatchingService {
             case INTERNSHIP -> "Student / Intern — no batch year stated in JD";
             case NEW_GRAD -> "New Grad / Entry-Level — verify " + gradYear + " passout eligibility";
             case APPRENTICE -> "Apprenticeship — verify degree & " + gradYear + " batch eligibility";
+            case HR -> INTERN_TITLE_PATTERN.matcher(fullText).find()
+                    ? "HR Intern — Student / Entry-level HR role"
+                    : "HR / Talent / People Ops role";
             case FULL_TIME -> "Verify experience requirement on official portal";
         };
     }
 
     private void scoreRelevance(JobOpportunity job, String combined) {
+        if (job.getJobType() == JobType.HR) {
+            int hrScore = 50;
+            List<String> hrReasons = new ArrayList<>();
+            hrReasons.add("HR / People Ops");
+            if (INTERN_TITLE_PATTERN.matcher(job.getTitle()).find()) {
+                hrScore += 20;
+                hrReasons.add("HR Intern");
+            }
+            if (isIndiaLocation(job.getLocation())) {
+                hrScore += 15;
+                hrReasons.add("India location");
+            }
+            job.setMatchScore(Math.min(100, hrScore));
+            job.setMatchReasons(String.join(" • ", hrReasons));
+            // Keep 2027 Best Matches focused on Tech/SDE roles while HR Roles have their own tab
+            job.setRelevantForUser(false);
+            return;
+        }
         int score = 0;
         List<String> reasons = new ArrayList<>();
 

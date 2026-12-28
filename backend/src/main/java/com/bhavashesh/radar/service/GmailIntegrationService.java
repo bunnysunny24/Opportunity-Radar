@@ -197,7 +197,10 @@ public class GmailIntegrationService {
                     && (lower.contains("intern") || lower.contains("engineer") || lower.contains("developer")
                     || lower.contains("analyst") || lower.contains("associate") || lower.contains("sde")
                     || lower.contains("2027") || lower.contains("apprentice") || lower.contains("graduate")
-                    || lower.contains("trainee"));
+                    || lower.contains("trainee") || lower.contains("human resources")
+                    || lower.contains("talent acquisition") || lower.contains("recruiter")
+                    || lower.contains("people operations") || lower.contains("hrbp")
+                    || lower.matches(".*\\bhr\\b.*"));
 
             if (!isGoogleForm && !isRoleLink && !isLinkedInJobView) {
                 continue;
@@ -407,7 +410,10 @@ public class GmailIntegrationService {
         return lower.contains("intern") || lower.contains("engineer") || lower.contains("developer")
                 || lower.contains("analyst") || lower.contains("associate") || lower.contains("sde")
                 || lower.contains("2027") || lower.contains("apprentice") || lower.contains("graduate")
-                || lower.contains("trainee");
+                || lower.contains("trainee") || lower.contains("human resources")
+                || lower.contains("talent acquisition") || lower.contains("recruiter")
+                || lower.contains("people operations") || lower.contains("people support")
+                || lower.contains("hrbp") || lower.matches(".*\\bhr\\b.*");
     }
 
     private List<String> extractStructuredChildBlocks(Element a) {
